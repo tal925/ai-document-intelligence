@@ -689,6 +689,38 @@ describe("POST /api/documents/index", () => {
     expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "document.txt");
   });
 
+  it("should index a Markdown file successfully", async () => {
+    const embeddedChunks = [
+      {
+        index: 0,
+        content: "# Project Overview\nMarkdown document content",
+        embedding: [0.5, 0.5],
+      },
+    ];
+
+    const fileBuffer = Buffer.from(
+      "# Project Overview\nMarkdown document content",
+    );
+
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      "# Project Overview\nMarkdown document content",
+    );
+    vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
+    vi.mocked(saveDocument).mockReturnValue("markdown-document-id");
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .attach("file", fileBuffer, {
+        filename: "document.md",
+        contentType: "text/markdown",
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.documentId).toBe("markdown-document-id");
+    expect(extractTextFromFile).toHaveBeenCalledWith(fileBuffer, "md");
+    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "document.md");
+  });
+
   it("should index a DOCX file successfully", async () => {
     const embeddedChunks = [
       {
@@ -974,6 +1006,48 @@ describe("POST /api/documents/ask", () => {
     );
 
     expect(answerQuestion).not.toHaveBeenCalled();
+  });
+
+  it("should return a fallback answer when retrieved chunks do not contain the answer", async () => {
+    const embeddedChunks = [
+      {
+        index: 0,
+        content: "Employees can work from home two days a week.",
+        embedding: [0.8, 0.2],
+      },
+    ];
+
+    const searchResults = [
+      {
+        index: 0,
+        content: "Employees can work from home two days a week.",
+        score: 0.9,
+      },
+    ];
+
+    const fallbackAnswer = "אין מספיק מידע במסמך כדי לענות על השאלה.";
+
+    vi.mocked(getDocument).mockReturnValue(embeddedChunks);
+    vi.mocked(semanticSearchPrepared).mockResolvedValue(searchResults);
+    vi.mocked(expandContext).mockReturnValue([
+      {
+        index: 0,
+        content: "Employees can work from home two days a week.",
+      },
+    ]);
+    vi.mocked(answerQuestion).mockResolvedValue(fallbackAnswer);
+
+    const response = await request(app).post("/api/documents/ask").send({
+      documentId: "test-document-id",
+      question: "What is the company's vacation policy?",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.answer).toBe(fallbackAnswer);
+    expect(response.body.sources).toEqual(searchResults);
+
+    expect(answerQuestion).toHaveBeenCalledOnce();
   });
 
   it("should return 500 when answering the question fails", async () => {

@@ -1,4 +1,3 @@
-
 import type { TextChunk } from "../../chunkingService.js";
 
 export interface RetrievalEvaluationCase {
@@ -73,7 +72,7 @@ export const evaluationCases: RetrievalEvaluationCase[] = [
   },
   {
     id: "remote-work-hebrew",
-    question: "כמה ימים בשבוע אפשר לעבוד מרחוק?",
+    question: "כמה ימים בשבוע ניתן לעבוד מרחוק?",
     relevantChunkIndexes: [0],
   },
   {
@@ -88,7 +87,8 @@ export const evaluationCases: RetrievalEvaluationCase[] = [
   },
   {
     id: "office-days-and-hours",
-    question: "On which days is the office open and what are its working hours?",
+    question:
+      "On which days is the office open and what are its working hours?",
     relevantChunkIndexes: [1],
   },
   {

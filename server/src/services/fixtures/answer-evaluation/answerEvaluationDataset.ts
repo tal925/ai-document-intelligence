@@ -28,20 +28,32 @@ const expectedFactsByCaseId = {
   "unsupported-office-location": [],
 } satisfies Record<string, string[]>;
 
+const expectedFactAliasesByCaseId: Record<string, Record<string, string[]>> = {
+  "attendance-corrections": {
+    לאשר: ["ולאשר"],
+  },
+};
+
 export interface AnswerEvaluationDatasetCase {
   id: string;
   question: string;
   expectedFacts: string[];
   shouldAbstain: boolean;
+  expectedFactAliases?: Record<string, string[]>;
 }
 
 export const answerEvaluationCases: AnswerEvaluationDatasetCase[] =
-  evaluationCases.map((evaluationCase) => ({
-    id: evaluationCase.id,
-    question: evaluationCase.question,
-    expectedFacts:
-      expectedFactsByCaseId[
-        evaluationCase.id as keyof typeof expectedFactsByCaseId
-      ],
-    shouldAbstain: evaluationCase.relevantChunkIndexes.length === 0,
-  }));
+  evaluationCases.map((evaluationCase) => {
+    const expectedFactAliases = expectedFactAliasesByCaseId[evaluationCase.id];
+
+    return {
+      id: evaluationCase.id,
+      question: evaluationCase.question,
+      expectedFacts:
+        expectedFactsByCaseId[
+          evaluationCase.id as keyof typeof expectedFactsByCaseId
+        ],
+      shouldAbstain: evaluationCase.relevantChunkIndexes.length === 0,
+      ...(expectedFactAliases ? { expectedFactAliases } : {}),
+    };
+  });

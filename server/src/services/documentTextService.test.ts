@@ -13,8 +13,22 @@ describe("extractTextFromFile", () => {
     );
   });
 
+  it("should extract Hebrew text from a TXT file", async () => {
+    const content = "שלום עולם\nזהו מסמך בדיקה";
+    const buffer = Buffer.from(content, "utf-8");
+
+    await expect(extractTextFromFile(buffer, "txt")).resolves.toBe(content);
+  });
+
   it("should extract Hebrew text from a Markdown file", async () => {
     const content = "# כותרת\nתוכן בעברית";
+    const buffer = Buffer.from(content, "utf-8");
+
+    await expect(extractTextFromFile(buffer, "md")).resolves.toBe(content);
+  });
+
+  it("should extract text from an English Markdown file", async () => {
+    const content = "# Project Overview\nThis is a test document.";
     const buffer = Buffer.from(content, "utf-8");
 
     await expect(extractTextFromFile(buffer, "md")).resolves.toBe(content);
@@ -36,6 +50,40 @@ describe("extractTextFromFile", () => {
     await expect(extractTextFromFile(buffer, "docx")).resolves.toBe(
       "DocuMind DOCX test content",
     );
+  });
+
+  it("should extract Hebrew text from a DOCX file", async () => {
+    const content = "שלום עולם\n\nזהו מסמך DOCX בעברית";
+    const zip = new JSZip();
+
+    zip.file(
+      "[Content_Types].xml",
+      `<?xml version="1.0" encoding="UTF-8"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/>
+      <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+    </Types>`,
+    );
+
+    zip.file(
+      "word/document.xml",
+      `<?xml version="1.0" encoding="UTF-8"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p>
+          <w:r><w:t>שלום עולם</w:t></w:r>
+        </w:p>
+        <w:p>
+          <w:r><w:t>זהו מסמך DOCX בעברית</w:t></w:r>
+        </w:p>
+      </w:body>
+    </w:document>`,
+    );
+
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+
+    await expect(extractTextFromFile(buffer, "docx")).resolves.toBe(content);
   });
 
   it("should reject a text file with invalid UTF-8 encoding", async () => {

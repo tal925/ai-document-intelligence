@@ -39,6 +39,24 @@ describe("expandContext", () => {
     ]);
   });
 
+  it("should include adjacent chunks even when their content is unrelated", () => {
+    const chunks = [
+      createChunk(0, "Information about vacation policy"),
+      createChunk(1, "Information about office parking"),
+      createChunk(2, "Information about remote work"),
+      createChunk(3, "Information about salary payments"),
+      createChunk(4, "Information about technical support"),
+    ];
+
+    const results = [
+      createSearchResult(2, "Information about remote work", 0.9),
+    ];
+
+    const expanded = expandContext(results, chunks);
+
+    expect(expanded.map((chunk) => chunk.index)).toEqual([1, 2, 3]);
+  });
+
   it("should return chunks in their original document order", () => {
     const results = [
       createSearchResult(3, "Chunk three", 0.95),

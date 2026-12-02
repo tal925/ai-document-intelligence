@@ -108,6 +108,28 @@ describe("answerQuestion", () => {
     expect(generateContentMock).not.toHaveBeenCalled();
   });
 
+  it("should return the fallback when Gemini cannot find an answer in the chunks", async () => {
+    generateContentMock.mockResolvedValue({
+      text: "אין מספיק מידע במסמך כדי לענות על השאלה.",
+    });
+
+    const chunks = [
+      {
+        index: 0,
+        content: "Employees can work from home two days a week.",
+        score: 0.9,
+      },
+    ];
+
+    const result = await answerQuestion(
+      "What is the company's vacation policy?",
+      chunks,
+    );
+
+    expect(result).toBe("אין מספיק מידע במסמך כדי לענות על השאלה.");
+    expect(generateContentMock).toHaveBeenCalledOnce();
+  });
+
   it("should return the generated answer", async () => {
     generateContentMock.mockResolvedValue({
       text: "The document describes a task management system.",

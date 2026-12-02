@@ -63,6 +63,9 @@ async function runAnswerEvaluation(): Promise<void> {
       answer,
       expectedFacts: evaluationCase.expectedFacts,
       shouldAbstain: evaluationCase.shouldAbstain,
+      ...(evaluationCase.expectedFactAliases
+        ? { expectedFactAliases: evaluationCase.expectedFactAliases }
+        : {}),
     });
 
     console.log(`Retrieved chunks: ${searchResults.length}`);
