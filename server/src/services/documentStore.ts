@@ -8,6 +8,7 @@ export interface StoredDocument {
   id: string;
   fileName: string;
   createdAt: string;
+  updatedAt: string;
   chunks: EmbeddedChunk[];
 }
 
@@ -37,6 +38,7 @@ function readDocuments(): Record<string, StoredDocument> {
         id,
         fileName: "Untitled document",
         createdAt: new Date(0).toISOString(),
+        updatedAt: new Date(0).toISOString(),
         chunks: value as EmbeddedChunk[],
       };
       migrated = true;
@@ -51,16 +53,26 @@ function readDocuments(): Record<string, StoredDocument> {
     ) {
       const stored = value as Partial<StoredDocument>;
 
+      const createdAt =
+        typeof stored.createdAt === "string"
+          ? stored.createdAt
+          : new Date(0).toISOString();
+
+      const updatedAt =
+        typeof stored.updatedAt === "string" ? stored.updatedAt : createdAt;
+
+      if (typeof stored.updatedAt !== "string") {
+        migrated = true;
+      }
+
       documents[id] = {
         id,
         fileName:
           typeof stored.fileName === "string"
             ? stored.fileName
             : "Untitled document",
-        createdAt:
-          typeof stored.createdAt === "string"
-            ? stored.createdAt
-            : new Date(0).toISOString(),
+        createdAt,
+        updatedAt,
         chunks: stored.chunks as EmbeddedChunk[],
       };
       continue;
@@ -86,11 +98,13 @@ export function saveDocument(
 ): string {
   const id = randomUUID();
   const documents = readDocuments();
+  const now = new Date().toISOString();
 
   documents[id] = {
     id,
     fileName,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
     chunks,
   };
 
@@ -99,19 +113,45 @@ export function saveDocument(
   return id;
 }
 
+export function replaceDocument(
+  documentId: string,
+  chunks: EmbeddedChunk[],
+  fileName: string,
+): boolean {
+  const documents = readDocuments();
+  const existingDocument = documents[documentId];
+
+  if (!existingDocument) {
+    return false;
+  }
+
+  documents[documentId] = {
+    ...existingDocument,
+    fileName,
+    updatedAt: new Date().toISOString(),
+    chunks,
+  };
+
+  writeDocuments(documents);
+
+  return true;
+}
+
 export function getDocument(documentId: string): EmbeddedChunk[] | undefined {
   return readDocuments()[documentId]?.chunks;
 }
 
 export function listDocuments(): Omit<StoredDocument, "chunks">[] {
   return Object.values(readDocuments())
-    .map(({ id, fileName, createdAt }) => ({
+    .map(({ id, fileName, createdAt, updatedAt }) => ({
       id,
       fileName,
       createdAt,
+      updatedAt,
     }))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
+
 export function deleteDocument(documentId: string): boolean {
   const documents = readDocuments();
 

@@ -1,266 +1,294 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   askDocument,
   deleteDocument,
   indexDocument,
   listDocuments,
-} from './services/documentApi.js'
+} from "./services/documentApi.js";
 import type {
   AskDocumentResponse,
   DocumentSource,
   DocumentSummary,
-} from './services/documentApi.js'
-import { translate, type Language, type TranslationKey } from './i18n.js'
-import './App.css'
+} from "./services/documentApi.js";
+import { translate, type Language, type TranslationKey } from "./i18n.js";
+import "./App.css";
 
-const SUPPORTED_EXTENSIONS = ['.pdf', '.txt', '.md', '.docx']
-const MAX_FILE_SIZE = 5 * 1024 * 1024
-const INITIAL_VISIBLE_DOCUMENTS = 3
+const SUPPORTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx"];
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const INITIAL_VISIBLE_DOCUMENTS = 3;
 
 const ACCEPTED_FILE_TYPES = [
-  '.pdf',
-  '.txt',
-  '.md',
-  '.docx',
-  'application/pdf',
-  'text/plain',
-  'text/markdown',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-].join(',')
+  ".pdf",
+  ".txt",
+  ".md",
+  ".docx",
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+].join(",");
 
 function getSourceText(source: DocumentSource): string {
-  for (const key of ['content', 'text', 'chunk', 'snippet']) {
-    const value = source[key]
+  for (const key of ["content", "text", "chunk", "snippet"]) {
+    const value = source[key];
 
-    if (typeof value === 'string' && value.trim()) {
-      return value
+    if (typeof value === "string" && value.trim()) {
+      return value;
     }
   }
 
-  return ''
+  return "";
 }
 
 function getSourceScore(source: DocumentSource): number | undefined {
-  const value = source.score ?? source.similarity
-  return typeof value === 'number' ? value : undefined
+  const value = source.score ?? source.similarity;
+  return typeof value === "number" ? value : undefined;
 }
 
 function isSupportedFile(file: File): boolean {
-  const fileName = file.name.toLowerCase()
+  const fileName = file.name.toLowerCase();
 
-  return SUPPORTED_EXTENSIONS.some((extension) =>
-    fileName.endsWith(extension),
-  )
+  return SUPPORTED_EXTENSIONS.some((extension) => fileName.endsWith(extension));
 }
 
 function App() {
-  const [language, setLanguage] = useState<Language>('he')
-const languageRef = useRef(language)
+  const [language, setLanguage] = useState<Language>("he");
+  const languageRef = useRef(language);
 
-useEffect(() => {
-  languageRef.current = language
-}, [language])
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   const t = useCallback(
-    (
-      key: TranslationKey,
-      values?: Record<string, string | number>,
-    ): string => {
-      let result = translate(language, key)
+    (key: TranslationKey, values?: Record<string, string | number>): string => {
+      let result = translate(language, key);
 
       if (values) {
         for (const [placeholder, value] of Object.entries(values)) {
-          result = result.replace(`{${placeholder}}`, String(value))
+          result = result.replace(`{${placeholder}}`, String(value));
         }
       }
 
-      return result
+      return result;
     },
     [language],
-  )
+  );
 
-  const [question, setQuestion] = useState('')
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [documentId, setDocumentId] = useState('')
-  const [indexedMessage, setIndexedMessage] = useState('')
-  const [answerResult, setAnswerResult] =
-    useState<AskDocumentResponse | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const [error, setError] = useState('')
+  const [question, setQuestion] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [documentId, setDocumentId] = useState("");
+  const [indexedMessage, setIndexedMessage] = useState("");
+  const [answerResult, setAnswerResult] = useState<AskDocumentResponse | null>(
+    null,
+  );
+  const [uploading, setUploading] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState("");
 
-  const [documents, setDocuments] = useState<DocumentSummary[]>([])
-  const [showAllDocuments, setShowAllDocuments] = useState(false)
-  const [loadingDocuments, setLoadingDocuments] = useState(true)
-  const [libraryError, setLibraryError] = useState('')
-  const [deletingDocumentId, setDeletingDocumentId] = useState('')
+  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
+  const [showAllDocuments, setShowAllDocuments] = useState(false);
+  const [loadingDocuments, setLoadingDocuments] = useState(true);
+  const [libraryError, setLibraryError] = useState("");
+  const [deletingDocumentId, setDeletingDocumentId] = useState("");
+  const [pendingDuplicate, setPendingDuplicate] = useState<{
+    file: File;
+    document: DocumentSummary;
+  } | null>(null);
 
   const visibleDocuments = showAllDocuments
     ? documents
-    : documents.slice(0, INITIAL_VISIBLE_DOCUMENTS)
+    : documents.slice(0, INITIAL_VISIBLE_DOCUMENTS);
 
-  const askingRef = useRef(false)
+  const askingRef = useRef(false);
 
   async function refreshDocuments() {
-    setLibraryError('')
+    setLibraryError("");
 
     try {
-      const result = await listDocuments()
-      setDocuments(result.documents)
+      const result = await listDocuments();
+      setDocuments(result.documents);
     } catch (err) {
       setLibraryError(
-       err instanceof Error
-       ? err.message
-       : translate(languageRef.current, 'loadFailed'),
-      )
+        err instanceof Error
+          ? err.message
+          : translate(languageRef.current, "loadFailed"),
+      );
     }
   }
 
   useEffect(() => {
-    let active = true
+    let active = true;
 
     async function loadDocuments() {
-      setLoadingDocuments(true)
+      setLoadingDocuments(true);
 
       try {
-        const result = await listDocuments()
+        const result = await listDocuments();
 
         if (active) {
-          setDocuments(result.documents)
-          setLibraryError('')
+          setDocuments(result.documents);
+          setLibraryError("");
         }
       } catch (err) {
         if (active) {
           setLibraryError(
             err instanceof Error
               ? err.message
-              : translate(languageRef.current, 'loadFailed'),
-          )
+              : translate(languageRef.current, "loadFailed"),
+          );
         }
       } finally {
         if (active) {
-          setLoadingDocuments(false)
+          setLoadingDocuments(false);
         }
       }
     }
 
-    void loadDocuments()
+    void loadDocuments();
 
     return () => {
-      active = false
-    }
-  }, [])
+      active = false;
+    };
+  }, []);
 
   function handleSelectDocument(document: DocumentSummary) {
-    setDocumentId(document.id)
-    setSelectedFile(null)
-    setQuestion('')
-    setAnswerResult(null)
-    setError('')
+    setDocumentId(document.id);
+    setSelectedFile(null);
+    setQuestion("");
+    setAnswerResult(null);
+    setError("");
     setIndexedMessage(
-      language === 'he'
+      language === "he"
         ? `נבחר מסמך שמור: ${document.fileName}`
         : `Selected saved document: ${document.fileName}`,
-    )
+    );
   }
 
   async function handleDeleteDocument(document: DocumentSummary) {
     const confirmed = window.confirm(
-      t('deleteConfirmation', { fileName: document.fileName }),
-    )
+      t("deleteConfirmation", { fileName: document.fileName }),
+    );
 
     if (!confirmed) {
-      return
+      return;
     }
 
-    setLibraryError('')
-    setError('')
-    setDeletingDocumentId(document.id)
+    setLibraryError("");
+    setError("");
+    setDeletingDocumentId(document.id);
 
     try {
-      await deleteDocument(document.id)
+      await deleteDocument(document.id);
 
       setDocuments((currentDocuments) =>
         currentDocuments.filter((item) => item.id !== document.id),
-      )
+      );
 
       if (documentId === document.id) {
-        setDocumentId('')
-        setSelectedFile(null)
-        setQuestion('')
-        setAnswerResult(null)
-        setIndexedMessage('')
+        setDocumentId("");
+        setSelectedFile(null);
+        setQuestion("");
+        setAnswerResult(null);
+        setIndexedMessage("");
       }
     } catch (err) {
-      setLibraryError(
-        err instanceof Error ? err.message : t('deleteFailed'),
-      )
+      setLibraryError(err instanceof Error ? err.message : t("deleteFailed"));
     } finally {
-      setDeletingDocumentId('')
+      setDeletingDocumentId("");
+    }
+  }
+
+  async function uploadFile(file: File, replaceDocumentId?: string) {
+    setError("");
+    setAnswerResult(null);
+    setDocumentId("");
+    setIndexedMessage("");
+    setSelectedFile(file);
+    setUploading(true);
+
+    try {
+      const result = await indexDocument(file, replaceDocumentId);
+
+      setDocumentId(result.documentId);
+      setIndexedMessage(t("indexedMessage", { count: result.chunksCount }));
+
+      await refreshDocuments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("uploadFailed"));
+    } finally {
+      setUploading(false);
     }
   }
 
   async function handleFileChange(file: File | undefined) {
-    if (!file) return
+    if (!file) return;
 
-    setError('')
-    setAnswerResult(null)
-    setDocumentId('')
-    setIndexedMessage('')
+    setError("");
 
     if (!isSupportedFile(file)) {
-      setSelectedFile(null)
-      setError(t('unsupportedFile'))
-      return
+      setError(t("unsupportedFile"));
+      return;
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setSelectedFile(null)
-      setError(t('fileTooLarge'))
-      return
+      setError(t("fileTooLarge"));
+      return;
     }
 
-    setSelectedFile(file)
-    setUploading(true)
+    const duplicate = documents.find(
+      (document) =>
+        document.fileName.trim().toLowerCase() ===
+        file.name.trim().toLowerCase(),
+    );
 
-    try {
-      const result = await indexDocument(file)
-
-      setDocumentId(result.documentId)
-      setIndexedMessage(
-        t('indexedMessage', { count: result.chunksCount }),
-      )
-
-      await refreshDocuments()
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t('uploadFailed'),
-      )
-    } finally {
-      setUploading(false)
+    if (duplicate) {
+      setPendingDuplicate({ file, document: duplicate });
+      return;
     }
+
+    await uploadFile(file);
+  }
+
+  async function handleReplaceDocument() {
+    if (!pendingDuplicate) return;
+
+    const { file, document } = pendingDuplicate;
+    setPendingDuplicate(null);
+
+    await uploadFile(file, document.id);
+  }
+
+  async function handleSaveAsNew() {
+    if (!pendingDuplicate) return;
+
+    const { file } = pendingDuplicate;
+    setPendingDuplicate(null);
+
+    await uploadFile(file);
+  }
+
+  function handleCancelUpload() {
+    setPendingDuplicate(null);
   }
 
   async function handleAsk() {
     if (!documentId || !question.trim() || askingRef.current) {
-      return
+      return;
     }
 
-    askingRef.current = true
-    setError('')
-    setAnswerResult(null)
-    setAsking(true)
+    askingRef.current = true;
+    setError("");
+    setAnswerResult(null);
+    setAsking(true);
 
     try {
-      const result = await askDocument(documentId, question.trim())
-      setAnswerResult(result)
+      const result = await askDocument(documentId, question.trim());
+      setAnswerResult(result);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t('askFailed'),
-      )
+      setError(err instanceof Error ? err.message : t("askFailed"));
     } finally {
-      askingRef.current = false
-      setAsking(false)
+      askingRef.current = false;
+      setAsking(false);
     }
   }
 
@@ -268,57 +296,53 @@ useEffect(() => {
     <div
       className="app"
       lang={language}
-      dir={language === 'he' ? 'rtl' : 'ltr'}
+      dir={language === "he" ? "rtl" : "ltr"}
     >
       <header className="topbar">
         <a className="brand" href="/">
           <span className="brand-icon" aria-hidden="true">
             D
           </span>
-          <span>{t('brand')}</span>
+          <span>{t("brand")}</span>
         </a>
 
         <div className="header-actions">
           <span className="status">
             <span className="status-dot" aria-hidden="true" />
-            {t('status')}
+            {t("status")}
           </span>
 
           <button
             className="language-button"
             type="button"
             onClick={() =>
-              setLanguage((current) =>
-                current === 'he' ? 'en' : 'he',
-              )
+              setLanguage((current) => (current === "he" ? "en" : "he"))
             }
             aria-label={
-              language === 'he'
-                ? 'Switch to English'
-                : 'החלפה לעברית'
+              language === "he" ? "Switch to English" : "החלפה לעברית"
             }
           >
-            {t('language')}
+            {t("language")}
           </button>
         </div>
       </header>
 
       <main className="main-content">
         <section className="intro">
-          <p className="eyebrow">{t('eyebrow')}</p>
+          <p className="eyebrow">{t("eyebrow")}</p>
 
           <h1>
-            {t('titleFirst')}
+            {t("titleFirst")}
             <br />
-            <span>{t('titleSecond')}</span>
+            <span>{t("titleSecond")}</span>
           </h1>
 
-          <p className="subtitle">{t('subtitle')}</p>
+          <p className="subtitle">{t("subtitle")}</p>
         </section>
 
         {error && (
           <div className="error-message" role="alert">
-            <strong>{t('errorHeading')}</strong>
+            <strong>{t("errorHeading")}</strong>
             <p>{error}</p>
           </div>
         )}
@@ -329,13 +353,13 @@ useEffect(() => {
             <div className="panel-heading">
               <span className="step-number">01</span>
               <div>
-                <h2>{t('libraryTitle')}</h2>
-                <p>{t('libraryDescription')}</p>
+                <h2>{t("libraryTitle")}</h2>
+                <p>{t("libraryDescription")}</p>
               </div>
             </div>
 
             {loadingDocuments ? (
-              <p className="hint">{t('loadingDocuments')}</p>
+              <p className="hint">{t("loadingDocuments")}</p>
             ) : documents.length > 0 ? (
               <>
                 <div className="document-list">
@@ -343,7 +367,7 @@ useEffect(() => {
                     <div className="document-item-wrapper" key={document.id}>
                       <button
                         className={`document-item ${
-                          documentId === document.id ? 'selected' : ''
+                          documentId === document.id ? "selected" : ""
                         }`}
                         type="button"
                         disabled={
@@ -357,12 +381,10 @@ useEffect(() => {
                         </span>
 
                         <span className="document-date">
-                          {Number.isNaN(Date.parse(document.createdAt))
-                            ? t('dateUnavailable')
-                            : new Date(
-                                document.createdAt,
-                              ).toLocaleDateString(
-                                language === 'he' ? 'he-IL' : 'en-US',
+                          {Number.isNaN(Date.parse(document.updatedAt))
+                            ? t("dateUnavailable")
+                            : new Date(document.updatedAt).toLocaleDateString(
+                                language === "he" ? "he-IL" : "en-US",
                               )}
                         </span>
                       </button>
@@ -370,8 +392,8 @@ useEffect(() => {
                       <button
                         className="delete-document-button"
                         type="button"
-                        aria-label={`${t('delete')} ${document.fileName}`}
-                        title={t('delete')}
+                        aria-label={`${t("delete")} ${document.fileName}`}
+                        title={t("delete")}
                         disabled={
                           uploading || asking || Boolean(deletingDocumentId)
                         }
@@ -407,33 +429,31 @@ useEffect(() => {
                     className="library-toggle-button"
                     type="button"
                     aria-expanded={showAllDocuments}
-                    onClick={() =>
-                      setShowAllDocuments((current) => !current)
-                    }
+                    onClick={() => setShowAllDocuments((current) => !current)}
                   >
                     {showAllDocuments
-                      ? language === 'he'
-                        ? 'הצג פחות'
-                        : 'Show less'
-                      : language === 'he'
+                      ? language === "he"
+                        ? "הצג פחות"
+                        : "Show less"
+                      : language === "he"
                         ? `הצג את כל ${documents.length} המסמכים`
                         : `Show all ${documents.length} documents`}
 
                     <span aria-hidden="true">
-                      {showAllDocuments ? '↑' : '↓'}
+                      {showAllDocuments ? "↑" : "↓"}
                     </span>
                   </button>
                 )}
               </>
             ) : (
-              <p className="hint">{t('noDocuments')}</p>
+              <p className="hint">{t("noDocuments")}</p>
             )}
 
             {libraryError && (
               <p className="library-error" role="status">
-                {libraryError}{' '}
+                {libraryError}{" "}
                 <button type="button" onClick={() => void refreshDocuments()}>
-                  {t('retry')}
+                  {t("retry")}
                 </button>
               </p>
             )}
@@ -443,33 +463,78 @@ useEffect(() => {
                 <span className="upload-small-icon" aria-hidden="true">
                   ↑
                 </span>
-                <strong>{t('uploadTitle')}</strong>
+                <strong>{t("uploadTitle")}</strong>
               </div>
 
               <label className="upload-area">
                 <strong>
-                  {selectedFile ? selectedFile.name : t('chooseDocument')}
+                  {selectedFile ? selectedFile.name : t("chooseDocument")}
                 </strong>
 
-                <span>{t('supportedFiles')}</span>
+                <span>{t("supportedFiles")}</span>
 
                 <input
                   type="file"
                   accept={ACCEPTED_FILE_TYPES}
                   disabled={uploading || asking}
                   onChange={(event) => {
-                    void handleFileChange(event.target.files?.[0])
-                    event.currentTarget.value = ''
+                    void handleFileChange(event.target.files?.[0]);
+                    event.currentTarget.value = "";
                   }}
                 />
               </label>
 
               <p className="hint upload-hint">
-                {uploading
-                  ? t('uploading')
-                  : indexedMessage || t('uploadHint')}
+                {uploading ? t("uploading") : indexedMessage || t("uploadHint")}
               </p>
             </div>
+            {pendingDuplicate && (
+              <div className="duplicate-modal-overlay">
+                <div
+                  className="duplicate-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="duplicate-title"
+                >
+                  <h3 id="duplicate-title">{t("duplicateTitle")}</h3>
+
+                  <p>
+                    {t("duplicateDescription", {
+                      fileName: pendingDuplicate.file.name,
+                      updatedAt: Number.isNaN(
+                        Date.parse(pendingDuplicate.document.updatedAt),
+                      )
+                        ? t("dateUnavailable")
+                        : new Date(
+                            pendingDuplicate.document.updatedAt,
+                          ).toLocaleDateString(
+                            language === "he" ? "he-IL" : "en-US",
+                          ),
+                    })}
+                  </p>
+
+                  <div className="duplicate-modal-actions">
+                    <button
+                      type="button"
+                      onClick={() => void handleReplaceDocument()}
+                    >
+                      {t("replaceDocument")}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveAsNew()}
+                    >
+                      {t("saveAsNew")}
+                    </button>
+
+                    <button type="button" onClick={handleCancelUpload}>
+                      {t("cancelUpload")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Questions */}
@@ -477,20 +542,20 @@ useEffect(() => {
             <div className="panel-heading">
               <span className="step-number">02</span>
               <div>
-                <h2>{t('questionTitle')}</h2>
-                <p>{t('questionDescription')}</p>
+                <h2>{t("questionTitle")}</h2>
+                <p>{t("questionDescription")}</p>
               </div>
             </div>
 
             <label className="question-label" htmlFor="question">
-              {t('yourQuestion')}
+              {t("yourQuestion")}
             </label>
 
             <textarea
               id="question"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder={t('questionPlaceholder')}
+              placeholder={t("questionPlaceholder")}
               rows={5}
               disabled={!documentId || asking}
             />
@@ -501,14 +566,12 @@ useEffect(() => {
               disabled={!documentId || !question.trim() || asking}
               onClick={() => void handleAsk()}
             >
-              {asking ? t('asking') : t('ask')}
+              {asking ? t("asking") : t("ask")}
               {!asking && <span aria-hidden="true">↗</span>}
             </button>
 
             <p className="hint">
-              {!documentId
-                ? t('selectDocumentHint')
-                : t('answerHint')}
+              {!documentId ? t("selectDocumentHint") : t("answerHint")}
             </p>
           </div>
 
@@ -520,53 +583,50 @@ useEffect(() => {
               </span>
 
               <div>
-                <h2>{t('answerHeading')}</h2>
-                <p>{t('answerDescription')}</p>
+                <h2>{t("answerHeading")}</h2>
+                <p>{t("answerDescription")}</p>
               </div>
             </div>
 
             {asking ? (
               <div className="empty-state" role="status">
-                <strong>{t('findingAnswer')}</strong>
-                <p>{t('findingAnswerDescription')}</p>
+                <strong>{t("findingAnswer")}</strong>
+                <p>{t("findingAnswerDescription")}</p>
               </div>
             ) : answerResult ? (
               <div className="answer-content">
-                <h3>{t('answer')}</h3>
+                <h3>{t("answer")}</h3>
                 <p className="answer-text">{answerResult.answer}</p>
 
-                <h3>{t('sources')}</h3>
+                <h3>{t("sources")}</h3>
 
                 {answerResult.sources.length > 0 ? (
                   <div className="sources-list">
                     {answerResult.sources.map((source, index) => {
-                      const sourceText = getSourceText(source)
-                      const score = getSourceScore(source)
+                      const sourceText = getSourceText(source);
+                      const score = getSourceScore(source);
 
                       return (
                         <article className="source-item" key={index}>
                           <div className="source-title">
                             <strong>
-                              {t('source')} {index + 1}
+                              {t("source")} {index + 1}
                             </strong>
 
                             {score !== undefined && (
                               <span>
-                                {t('similarity')}:{' '}
-                                {(score * 100).toFixed(1)}%
+                                {t("similarity")}: {(score * 100).toFixed(1)}%
                               </span>
                             )}
                           </div>
 
-                          <p>
-                            {sourceText || t('unknownSource')}
-                          </p>
+                          <p>{sourceText || t("unknownSource")}</p>
                         </article>
-                      )
+                      );
                     })}
                   </div>
                 ) : (
-                  <p className="hint">{t('noSources')}</p>
+                  <p className="hint">{t("noSources")}</p>
                 )}
               </div>
             ) : (
@@ -575,20 +635,20 @@ useEffect(() => {
                   ◇
                 </div>
 
-                <strong>{t('emptyAnswer')}</strong>
-                <p>{t('emptyAnswerDescription')}</p>
+                <strong>{t("emptyAnswer")}</strong>
+                <p>{t("emptyAnswerDescription")}</p>
               </div>
             )}
           </section>
         </section>
 
         <footer>
-          <span>{t('brand')}</span>
-          <span>{t('footer')}</span>
+          <span>{t("brand")}</span>
+          <span>{t("footer")}</span>
         </footer>
       </main>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

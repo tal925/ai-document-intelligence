@@ -3,6 +3,7 @@ import {
   deleteDocument,
   getDocument,
   listDocuments,
+  replaceDocument,
   saveDocument,
 } from "./documentStore.js";
 import type { EmbeddedChunk } from "./semanticSearchService.js";
@@ -36,6 +37,27 @@ describe("documentStore", () => {
     const savedChunks = getDocument(documentId);
 
     expect(savedChunks?.[0]?.embedding).toEqual([0.1, 0.2, 0.3]);
+  });
+
+  it("should replace an existing document's chunks", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+
+    const updatedChunks: EmbeddedChunk[] = [
+      {
+        index: 0,
+        content: "The system sends SMS notifications.",
+        embedding: [0.4, 0.5, 0.6],
+      },
+    ];
+
+    const replaced = replaceDocument(
+      documentId,
+      updatedChunks,
+      "reminders.pdf",
+    );
+
+    expect(replaced).toBe(true);
+    expect(getDocument(documentId)).toEqual(updatedChunks);
   });
 
   it("should list saved documents with their metadata", () => {
@@ -85,5 +107,66 @@ describe("documentStore", () => {
 
     expect(deleted).toBe(false);
     expect(getDocument(existingId)).toEqual(chunks);
+  });
+
+  it("should preserve document ID and metadata when replacing chunks", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+    const originalDocument = listDocuments().find(
+      (document) => document.id === documentId,
+    );
+
+    const updatedChunks: EmbeddedChunk[] = [
+      {
+        index: 0,
+        content: "Updated document content.",
+        embedding: [0.7, 0.8, 0.9],
+      },
+    ];
+
+    replaceDocument(documentId, updatedChunks, "reminders.pdf");
+
+    const documents = listDocuments();
+    const updatedDocument = documents.find(
+      (document) => document.id === documentId,
+    );
+
+    expect(updatedDocument?.id).toBe(originalDocument?.id);
+    expect(updatedDocument?.fileName).toBe(originalDocument?.fileName);
+    expect(updatedDocument?.createdAt).toBe(originalDocument?.createdAt);
+    expect(updatedDocument?.updatedAt).not.toBe(originalDocument?.updatedAt);
+    expect(
+      documents.filter((document) => document.id === documentId),
+    ).toHaveLength(1);
+  });
+
+  it("should return false when replacing an unknown document", () => {
+    const existingId = saveDocument(chunks, "keep.pdf");
+
+    const replaced = replaceDocument(
+      "unknown-document-id",
+      [
+        {
+          index: 0,
+          content: "New content.",
+          embedding: [0.4, 0.5, 0.6],
+        },
+      ],
+      "new-document.pdf",
+    );
+
+    expect(replaced).toBe(false);
+    expect(getDocument(existingId)).toEqual(chunks);
+  });
+
+  it("should update the file name when replacing a document", () => {
+    const documentId = saveDocument(chunks, "old-name.pdf");
+
+    replaceDocument(documentId, chunks, "new-name.pdf");
+
+    const updatedDocument = listDocuments().find(
+      (document) => document.id === documentId,
+    );
+
+    expect(updatedDocument?.fileName).toBe("new-name.pdf");
   });
 });

@@ -152,6 +152,9 @@ describe("answerQuestion", () => {
       contents: expect.stringContaining(
         "The system manages tasks and sends deadline reminders.",
       ),
+      config: {
+        temperature: 0,
+      },
     });
   });
 

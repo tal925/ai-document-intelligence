@@ -10,6 +10,7 @@ import {
 } from "./services/semanticSearchService.js";
 import {
   saveDocument,
+  replaceDocument,
   getDocument,
   listDocuments,
   deleteDocument,
@@ -406,7 +407,28 @@ app.post("/api/documents/index", handleDocumentUpload, async (req, res) => {
     const content = await extractDocumentText(req.file);
     const chunks = chunkText(content);
     const embeddedChunks = await prepareChunks(chunks);
-    const documentId = saveDocument(embeddedChunks, req.file.originalname);
+    const replaceDocumentId = req.body?.replaceDocumentId;
+
+    let documentId: string;
+
+    if (typeof replaceDocumentId === "string" && replaceDocumentId.trim()) {
+      const replaced = replaceDocument(
+        replaceDocumentId,
+        embeddedChunks,
+        req.file.originalname,
+      );
+
+      if (!replaced) {
+        return res.status(404).json({
+          success: false,
+          error: "Document to replace was not found",
+        });
+      }
+
+      documentId = replaceDocumentId;
+    } else {
+      documentId = saveDocument(embeddedChunks, req.file.originalname);
+    }
 
     return res.status(201).json({
       success: true,

@@ -704,6 +704,79 @@ input:focus-visible,
 }
 
 /* ========================================
+   Duplicate Document Modal
+======================================== */
+
+.duplicate-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(24 36 58 / 45%);
+}
+
+.duplicate-modal {
+  width: 100%;
+  max-width: 420px;
+  padding: 25px;
+  border: 1px solid #e7ecf4;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 45px rgb(25 45 80 / 18%);
+  text-align: center;
+}
+
+.duplicate-modal h3 {
+  margin: 0 0 12px;
+  color: #24334c;
+  font-size: 17px;
+}
+
+.duplicate-modal p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.duplicate-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 22px;
+}
+
+.duplicate-modal-actions button {
+  padding: 11px 14px;
+  border: 1px solid #dce5f3;
+  border-radius: 9px;
+  background: #fff;
+  color: #315ec6;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.duplicate-modal-actions button:first-child {
+  border-color: #315ec6;
+  background: #315ec6;
+  color: #fff;
+}
+
+.duplicate-modal-actions button:hover {
+  background: #eff4ff;
+}
+
+.duplicate-modal-actions button:first-child:hover {
+  background: #2853b8;
+}
+
+/* ========================================
    Responsive
 ======================================== */
 

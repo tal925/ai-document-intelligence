@@ -71,6 +71,9 @@ export async function answerQuestion(
     try {
       const response = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
+        config: {
+          temperature: 0,
+        },
         contents: `
 ענה על השאלה בעברית, ורק על סמך המידע שמופיע בקטעי המסמך המצורפים.
 

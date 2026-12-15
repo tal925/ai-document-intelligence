@@ -21,9 +21,7 @@ vi.mock("./services/documentApi.js", () => ({
 function renderAppInEnglish() {
   render(<App />);
 
-  fireEvent.click(
-    screen.getByRole("button", { name: /switch to english/i }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: /switch to english/i }));
 }
 
 describe("App", () => {
@@ -106,9 +104,7 @@ describe("App", () => {
       });
 
       expect(
-        await screen.findByText(
-          "Document indexed successfully (2 chunks).",
-        ),
+        await screen.findByText("Document indexed successfully (2 chunks)."),
       ).toBeInTheDocument();
 
       expect(documentApi.indexDocument).toHaveBeenCalledWith(file);
@@ -177,9 +173,7 @@ describe("App", () => {
       target: { value: "What is the main point?" },
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /ask a question/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
 
     expect(
       await screen.findByText("The document explains task management."),
@@ -212,9 +206,9 @@ describe("App", () => {
       target: { files: [file] },
     });
 
-    expect(
-      (await screen.findByRole("alert")).textContent,
-    ).toContain("Failed to upload document");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Failed to upload document",
+    );
   });
 
   it("shows an error when asking a question fails", async () => {
@@ -247,13 +241,11 @@ describe("App", () => {
       target: { value: "What is the main point?" },
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /ask a question/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
 
-    expect(
-      (await screen.findByRole("alert")).textContent,
-    ).toContain("Failed to get an answer.");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Failed to get an answer.",
+    );
 
     expect(documentApi.askDocument).toHaveBeenCalledWith(
       "document-123",
@@ -303,9 +295,7 @@ describe("App", () => {
       target: { value: "What is the main point?" },
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /ask a question/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
 
     expect(fileInput).toBeDisabled();
 
@@ -430,15 +420,14 @@ describe("App", () => {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
           createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
         },
       ],
     });
 
     renderAppInEnglish();
 
-    expect(
-      await screen.findByText("company-policy.pdf"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("company-policy.pdf")).toBeInTheDocument();
 
     expect(
       screen.getByText(
@@ -455,6 +444,7 @@ describe("App", () => {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
           createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
         },
       ],
     });
@@ -476,9 +466,7 @@ describe("App", () => {
       target: { value: "What is the policy?" },
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /ask a question/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
 
     expect(
       await screen.findByText("The policy describes company procedures."),
@@ -521,6 +509,7 @@ describe("App", () => {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
           createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
         },
       ],
     });
@@ -549,6 +538,7 @@ describe("App", () => {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
           createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
         },
       ],
     });
@@ -575,6 +565,7 @@ describe("App", () => {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
           createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
         },
       ],
     });
@@ -598,7 +589,7 @@ describe("App", () => {
     expect(screen.getByText("company-policy.pdf")).toBeInTheDocument();
   });
 
-    it("renders in Hebrew by default and switches between languages", async () => {
+  it("renders in Hebrew by default and switches between languages", async () => {
     render(<App />);
 
     await screen.findByText(/עדיין אין מסמכים שמורים/i);
@@ -610,9 +601,7 @@ describe("App", () => {
     expect(document.querySelector(".app")).toHaveAttribute("lang", "he");
     expect(document.querySelector(".app")).toHaveAttribute("dir", "rtl");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /switch to english/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /switch to english/i }));
 
     expect(
       screen.getByRole("heading", { name: /saved documents/i }),
@@ -621,9 +610,7 @@ describe("App", () => {
     expect(document.querySelector(".app")).toHaveAttribute("lang", "en");
     expect(document.querySelector(".app")).toHaveAttribute("dir", "ltr");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /החלפה לעברית/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /החלפה לעברית/i }));
 
     expect(
       screen.getByRole("heading", { name: /ספריית המסמכים/i }),

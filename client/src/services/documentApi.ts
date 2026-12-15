@@ -44,9 +44,14 @@ async function readError(response: Response): Promise<string> {
 
 export async function indexDocument(
   file: File,
+  replaceDocumentId?: string,
 ): Promise<IndexDocumentResponse> {
   const formData = new FormData();
   formData.append("file", file);
+
+  if (replaceDocumentId) {
+    formData.append("replaceDocumentId", replaceDocumentId);
+  }
 
   const response = await fetch(`${API_BASE_URL}/api/documents/index`, {
     method: "POST",
@@ -64,6 +69,7 @@ export interface DocumentSummary {
   id: string;
   fileName: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export async function listDocuments(): Promise<ListDocumentsResponse> {
