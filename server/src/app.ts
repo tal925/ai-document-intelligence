@@ -14,6 +14,8 @@ import {
   getDocument,
   listDocuments,
   deleteDocument,
+  addQuestionToHistory,
+  getDocumentHistory,
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
 import { expandContext } from "./services/contextExpansionService.js";
@@ -177,6 +179,32 @@ app.get("/api/documents", (_req, res) => {
     return res.status(500).json({
       success: false,
       error: "Failed to list documents",
+    });
+  }
+});
+
+// Retrieve the question history of a previously indexed document
+app.get("/api/documents/:documentId/history", (req, res) => {
+  try {
+    const history = getDocumentHistory(req.params.documentId);
+
+    if (!history) {
+      return res.status(404).json({
+        success: false,
+        error: "Document not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      history,
+    });
+  } catch (error) {
+    console.error("Failed to retrieve document history:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: "Failed to retrieve document history",
     });
   }
 });
@@ -361,11 +389,15 @@ app.post("/api/documents/ask", async (req, res) => {
 
     // Return a fallback answer when no relevant chunks are found.
     if (results.length === 0) {
+      const answer = "אין מספיק מידע במסמך כדי לענות על השאלה.";
+
+      addQuestionToHistory(documentId, question.trim(), answer, []);
+
       return res.status(200).json({
         success: true,
         documentId,
         question,
-        answer: "אין מספיק מידע במסמך כדי לענות על השאלה.",
+        answer,
         sources: [],
       });
     }
@@ -381,6 +413,8 @@ app.post("/api/documents/ask", async (req, res) => {
     const answer = await answerQuestion(question, expandedContext);
 
     console.log("[ask] Gemini answer received");
+
+    addQuestionToHistory(documentId, question.trim(), answer, results);
 
     return res.status(200).json({
       success: true,

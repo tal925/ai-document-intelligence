@@ -14,6 +14,8 @@ import {
   getDocument,
   listDocuments,
   deleteDocument,
+  addQuestionToHistory,
+  getDocumentHistory,
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
 import { expandContext } from "./services/contextExpansionService.js";
@@ -47,6 +49,8 @@ vi.mock("./services/documentStore.js", () => ({
   getDocument: vi.fn(),
   listDocuments: vi.fn(),
   deleteDocument: vi.fn(),
+  addQuestionToHistory: vi.fn(),
+  getDocumentHistory: vi.fn(),
 }));
 
 // Replace text extraction with a controllable mock.
@@ -113,6 +117,86 @@ describe("GET /api/documents", () => {
     expect(response.body).toEqual({
       success: false,
       error: "Failed to list documents",
+    });
+  });
+});
+
+describe("GET /api/documents/:documentId/history", () => {
+  it("should return the question history of a document", async () => {
+    const history = [
+      {
+        id: "question-123",
+        question: "What is this document about?",
+        answer: "The document is about AI.",
+        sources: [
+          {
+            index: 0,
+            content: "AI is a field of computer science.",
+            score: 0.9,
+          },
+        ],
+        createdAt: "2026-12-16T10:00:00.000Z",
+      },
+    ];
+
+    vi.mocked(getDocumentHistory).mockReturnValue(history);
+
+    const response = await request(app).get(
+      "/api/documents/document-123/history",
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      success: true,
+      history,
+    });
+    expect(getDocumentHistory).toHaveBeenCalledWith("document-123");
+  });
+
+  describe("GET /api/documents/:documentId/history", () => {
+    it("should return the question history of a document", async () => {
+      const history = [
+        {
+          id: "question-123",
+          question: "What is this document about?",
+          answer: "The document is about AI.",
+          sources: [
+            {
+              index: 0,
+              content: "AI is a field of computer science.",
+              score: 0.9,
+            },
+          ],
+          createdAt: "2026-12-16T10:00:00.000Z",
+        },
+      ];
+
+      vi.mocked(getDocumentHistory).mockReturnValue(history);
+
+      const response = await request(app).get(
+        "/api/documents/document-123/history",
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        success: true,
+        history,
+      });
+      expect(getDocumentHistory).toHaveBeenCalledWith("document-123");
+    });
+
+    it("should return 404 when the document does not exist", async () => {
+      vi.mocked(getDocumentHistory).mockReturnValue(undefined);
+
+      const response = await request(app).get(
+        "/api/documents/unknown-document/history",
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({
+        success: false,
+        error: "Document not found",
+      });
     });
   });
 });
@@ -924,6 +1008,13 @@ describe("POST /api/documents/ask", () => {
       "How many remote work days?",
       expandedContext,
     );
+
+    expect(addQuestionToHistory).toHaveBeenCalledWith(
+      "test-document-id",
+      "How many remote work days?",
+      "Employees can work remotely two days a week.",
+      searchResults,
+    );
   });
 
   it("should preserve a Hebrew question when answering an indexed document", async () => {
@@ -1007,6 +1098,13 @@ describe("POST /api/documents/ask", () => {
     );
 
     expect(answerQuestion).not.toHaveBeenCalled();
+
+    expect(addQuestionToHistory).toHaveBeenCalledWith(
+      "test-document-id",
+      "What is the weather today?",
+      "אין מספיק מידע במסמך כדי לענות על השאלה.",
+      [],
+    );
   });
 
   it("should return a fallback answer when retrieved chunks do not contain the answer", async () => {
@@ -1082,6 +1180,8 @@ describe("POST /api/documents/ask", () => {
       success: false,
       error: "Failed to answer question",
     });
+
+    expect(addQuestionToHistory).not.toHaveBeenCalled();
   });
 
   it("should return 503 when the AI service quota is exceeded", async () => {

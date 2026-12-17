@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  addQuestionToHistory,
   deleteDocument,
   getDocument,
+  getDocumentHistory,
   listDocuments,
   replaceDocument,
   saveDocument,
@@ -156,6 +158,76 @@ describe("documentStore", () => {
 
     expect(replaced).toBe(false);
     expect(getDocument(existingId)).toEqual(chunks);
+  });
+
+  it("should save a question and answer in document history", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+
+    const savedItem = addQuestionToHistory(
+      documentId,
+      "What does the system send?",
+      "The system sends email reminders.",
+      [
+        {
+          index: 0,
+          content: "The system sends email reminders.",
+          score: 0.95,
+        },
+      ],
+    );
+
+    const history = getDocumentHistory(documentId);
+
+    expect(savedItem).toBeDefined();
+    expect(savedItem?.id).toBeTruthy();
+    expect(history).toHaveLength(1);
+    expect(history?.[0]?.question).toBe("What does the system send?");
+    expect(history?.[0]?.answer).toBe("The system sends email reminders.");
+    expect(history?.[0]?.sources).toHaveLength(1);
+  });
+
+  it("should return history from newest to oldest", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+
+    addQuestionToHistory(documentId, "First question", "First answer", []);
+    addQuestionToHistory(documentId, "Second question", "Second answer", []);
+
+    const history = getDocumentHistory(documentId);
+
+    expect(history?.[0]?.question).toBe("Second question");
+    expect(history?.[1]?.question).toBe("First question");
+  });
+
+  it("should keep only the 50 newest history items", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+
+    for (let i = 1; i <= 51; i++) {
+      addQuestionToHistory(documentId, `Question ${i}`, `Answer ${i}`, []);
+    }
+
+    const history = getDocumentHistory(documentId);
+
+    expect(history).toHaveLength(50);
+    expect(history?.[0]?.question).toBe("Question 51");
+    expect(history?.[49]?.question).toBe("Question 2");
+  });
+
+  it("should preserve history when replacing a document", () => {
+    const documentId = saveDocument(chunks, "reminders.pdf");
+
+    addQuestionToHistory(
+      documentId,
+      "Existing question",
+      "Existing answer",
+      [],
+    );
+
+    replaceDocument(documentId, chunks, "reminders.pdf");
+
+    const history = getDocumentHistory(documentId);
+
+    expect(history).toHaveLength(1);
+    expect(history?.[0]?.question).toBe("Existing question");
   });
 
   it("should update the file name when replacing a document", () => {

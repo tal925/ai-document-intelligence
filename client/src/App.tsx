@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   askDocument,
   deleteDocument,
+  getDocumentHistory,
   indexDocument,
   listDocuments,
 } from "./services/documentApi.js";
@@ -9,6 +10,7 @@ import type {
   AskDocumentResponse,
   DocumentSource,
   DocumentSummary,
+  QuestionHistoryItem,
 } from "./services/documentApi.js";
 import { translate, type Language, type TranslationKey } from "./i18n.js";
 import "./App.css";
@@ -81,6 +83,11 @@ function App() {
   const [answerResult, setAnswerResult] = useState<AskDocumentResponse | null>(
     null,
   );
+  const [questionHistory, setQuestionHistory] = useState<QuestionHistoryItem[]>(
+    [],
+  );
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [selectedHistoryItemId, setSelectedHistoryItemId] = useState("");
   const [uploading, setUploading] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
@@ -94,12 +101,14 @@ function App() {
     file: File;
     document: DocumentSummary;
   } | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   const visibleDocuments = showAllDocuments
     ? documents
     : documents.slice(0, INITIAL_VISIBLE_DOCUMENTS);
 
   const askingRef = useRef(false);
+  const historyRequestRef = useRef(0);
 
   async function refreshDocuments() {
     setLibraryError("");
@@ -113,6 +122,34 @@ function App() {
           ? err.message
           : translate(languageRef.current, "loadFailed"),
       );
+    }
+  }
+
+  async function loadDocumentHistory(selectedDocumentId: string) {
+    const requestId = ++historyRequestRef.current;
+
+    setLoadingHistory(true);
+    setQuestionHistory([]);
+    setSelectedHistoryItemId("");
+
+    try {
+      const result = await getDocumentHistory(selectedDocumentId);
+
+      if (requestId === historyRequestRef.current) {
+        setQuestionHistory(result.history);
+      }
+    } catch (err) {
+      if (requestId === historyRequestRef.current) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load question history",
+        );
+      }
+    } finally {
+      if (requestId === historyRequestRef.current) {
+        setLoadingHistory(false);
+      }
     }
   }
 
@@ -162,6 +199,7 @@ function App() {
         ? `נבחר מסמך שמור: ${document.fileName}`
         : `Selected saved document: ${document.fileName}`,
     );
+    void loadDocumentHistory(document.id);
   }
 
   async function handleDeleteDocument(document: DocumentSummary) {
@@ -185,6 +223,10 @@ function App() {
       );
 
       if (documentId === document.id) {
+        historyRequestRef.current++;
+        setQuestionHistory([]);
+        setSelectedHistoryItemId("");
+        setLoadingHistory(false);
         setDocumentId("");
         setSelectedFile(null);
         setQuestion("");
@@ -200,6 +242,10 @@ function App() {
 
   async function uploadFile(file: File, replaceDocumentId?: string) {
     setError("");
+    historyRequestRef.current++;
+    setQuestionHistory([]);
+    setSelectedHistoryItemId("");
+    setLoadingHistory(false);
     setAnswerResult(null);
     setDocumentId("");
     setIndexedMessage("");
@@ -210,6 +256,7 @@ function App() {
       const result = await indexDocument(file, replaceDocumentId);
 
       setDocumentId(result.documentId);
+      await loadDocumentHistory(result.documentId);
       setIndexedMessage(t("indexedMessage", { count: result.chunksCount }));
 
       await refreshDocuments();
@@ -284,12 +331,27 @@ function App() {
     try {
       const result = await askDocument(documentId, question.trim());
       setAnswerResult(result);
+      await loadDocumentHistory(documentId);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("askFailed"));
     } finally {
       askingRef.current = false;
       setAsking(false);
     }
+  }
+
+  function handleSelectHistoryItem(item: QuestionHistoryItem) {
+    if (!documentId) return;
+
+    setSelectedHistoryItemId(item.id);
+
+    setAnswerResult({
+      success: true,
+      documentId,
+      question: item.question,
+      answer: item.answer,
+      sources: item.sources,
+    });
   }
 
   return (
@@ -587,6 +649,68 @@ function App() {
                 <p>{t("answerDescription")}</p>
               </div>
             </div>
+
+            {documentId && (
+              <div className="question-history">
+                <button
+                  type="button"
+                  className="history-toggle"
+                  onClick={() => setIsHistoryOpen((open) => !open)}
+                  aria-expanded={isHistoryOpen}
+                  aria-controls="question-history-list"
+                >
+                  <span>{t("historyTitle")}</span>
+
+                  <span className="history-toggle-details">
+                    {questionHistory.length > 0 && (
+                      <span className="history-count">
+                        {questionHistory.length}
+                      </span>
+                    )}
+                    <span className="history-arrow">
+                      {isHistoryOpen ? "▲" : "▼"}
+                    </span>
+                  </span>
+                </button>
+
+                {isHistoryOpen && (
+                  <div id="question-history-list">
+                    {loadingHistory ? (
+                      <p className="hint">{t("historyLoading")}</p>
+                    ) : questionHistory.length === 0 ? (
+                      <p className="hint">{t("historyEmpty")}</p>
+                    ) : (
+                      <>
+                        <p className="hint">{t("historySelectHint")}</p>
+
+                        <div className="history-list">
+                          {questionHistory.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`history-item ${
+                                selectedHistoryItemId === item.id
+                                  ? "selected"
+                                  : ""
+                              }`}
+                              aria-pressed={selectedHistoryItemId === item.id}
+                              onClick={() => handleSelectHistoryItem(item)}
+                            >
+                              <span>{item.question}</span>
+                              <time dateTime={item.createdAt}>
+                                {new Date(item.createdAt).toLocaleString(
+                                  language === "he" ? "he-IL" : "en-US",
+                                )}
+                              </time>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {asking ? (
               <div className="empty-state" role="status">

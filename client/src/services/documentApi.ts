@@ -23,6 +23,19 @@ export interface AskDocumentResponse {
   sources: DocumentSource[];
 }
 
+export interface QuestionHistoryItem {
+  id: string;
+  question: string;
+  answer: string;
+  sources: DocumentSource[];
+  createdAt: string;
+}
+
+export interface DocumentHistoryResponse {
+  success: boolean;
+  history: QuestionHistoryItem[];
+}
+
 interface ApiErrorResponse {
   success: false;
   error: string;
@@ -117,4 +130,18 @@ export async function askDocument(
   }
 
   return (await response.json()) as AskDocumentResponse;
+}
+
+export async function getDocumentHistory(
+  documentId: string,
+): Promise<DocumentHistoryResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}/history`,
+  );
+
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+
+  return (await response.json()) as DocumentHistoryResponse;
 }
