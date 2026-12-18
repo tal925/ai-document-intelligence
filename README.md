@@ -12,7 +12,7 @@ A full-stack document intelligence application built with TypeScript, Express, R
 - AI-powered document summarization using Google Gemini.
 - Text chunking and embedding generation.
 - Semantic search over document content.
-- Cross-lingual semantic retrieval, tested with Hebrew questions over English documents and English questions over Hebrew documents.
+- Cross-lingual semantic retrieval, with initial tests covering Hebrew questions over English documents and English questions over Hebrew documents.
 - Retrieval-Augmented Generation (RAG) for document-grounded question answering.
 - Context expansion for RAG: includes adjacent document chunks around semantically retrieved passages, removes duplicates, and preserves document order before answer generation.
 - Prompt-injection mitigation through instructions that treat document content as untrusted data rather than executable instructions.
@@ -54,13 +54,67 @@ A full-stack document intelligence application built with TypeScript, Express, R
 
 ### Planned
 
+**Document Processing and Application Capabilities**
+
 - A dedicated UI for document summarization and semantic search.
-- Spreadsheet file support.
+- Spreadsheet file support, including CSV and XLSX.
 - Database-backed document storage.
+- OCR support for scanned documents.
 - Larger and more representative retrieval and answer evaluation datasets.
 - More extensive end-to-end testing.
-- OCR support for scanned documents.
-- User accounts and access permissions.
+
+**Advanced Question Understanding and Answer Quality**
+
+- Improved cross-lingual question answering, including more reliable retrieval and answer generation across Hebrew and English documents and questions, with broader evaluation of translation differences and language-specific phrasing.
+- Understanding paraphrased questions that use different wording from the source document.
+- Understanding indirect questions that refer to information without using the exact terms found in the document.
+- Context-aware identification of people, organizations, roles, dates, and other entities.
+- Retrieval of specific information even when the wording of the question does not explicitly appear in the document.
+- Multi-passage reasoning for questions requiring information from multiple sections or pages.
+- Context-aware follow-up questions that refer to previously discussed information.
+- Improved handling of exact facts, names, dates, numbers, and other specific details.
+- Hybrid retrieval combining semantic search and keyword search.
+- Evaluation of entity-aware retrieval and reranking techniques to improve the relevance and ranking of retrieved passages.
+- Improved context selection and expansion to provide sufficient evidence for answer generation.
+- Improved answer grounding, completeness, and source relevance.
+- Detection and transparent handling of contradictory information within documents.
+- Reliable abstention when the document does not contain sufficient supporting information.
+
+**AI Quality Evaluation**
+
+- Expanded evaluation datasets covering cross-lingual, paraphrased, indirect, contextual, multi-passage, and unanswerable questions.
+- Retrieval evaluation using relevant passage labels and ranking metrics.
+- Answer correctness and expected-fact coverage evaluation.
+- Answer faithfulness evaluation to verify that generated claims are supported by retrieved evidence.
+- Source relevance and citation correctness evaluation.
+- Abstention accuracy evaluation for questions that cannot be answered from the document.
+- Regression testing to ensure that improvements do not reduce the quality of previously supported scenarios.
+- Evaluation of response latency and external API usage.
+
+### Future Development — User Accounts and Access Management (Version 2.0)
+
+After completing and validating all requirements defined for Version 1.1, the project is planned to expand into a multi-user application.
+
+Planned capabilities:
+
+- **User registration:** New users will be able to create an account using a username, email address, password, and password confirmation.
+- **User login:** Existing users will be able to sign in using their account credentials.
+- **Personal workspace:** Each user will have access to a personal document library.
+- **Document ownership:** Uploaded and indexed documents will be associated with their respective users.
+- **Data isolation:** Users will only be able to view, access, update, and delete their own documents and question history.
+- **Persistent user data:** Each user's documents and question history will remain associated with their account across sessions.
+- **Logout:** Users will be able to securely sign out of their accounts.
+
+Planned technical requirements:
+
+- Secure user authentication and session management.
+- Secure password hashing and storage.
+- Database support for user accounts and document ownership.
+- Authentication and authorization checks for protected API endpoints.
+- Server-side enforcement of user-specific data access.
+- Automated tests for authentication, authorization, and data isolation.
+
+**Development priority:** Version 2.0 will begin only after the Version 1.1 requirements have been implemented, tested, and verified against the specification's acceptance criteria, including the final AI answer quality evaluation phase.
 
 ## Technology Stack
 
@@ -241,7 +295,7 @@ Verified scenarios:
 - Confirmed that replacing a document preserves its history and deleting a document removes it.
 - Verified that the history displays the latest questions first and retains up to 50 entries per document.
 
-Some question phrasings may return an insufficient-information response, while more specific wording can retrieve the relevant information.
+Some question phrasings may return an insufficient-information response, while more specific wording can retrieve the relevant information. Broader validation of paraphrased, indirect, and context-dependent questions remains planned.
 
 ## Evaluation
 
@@ -267,6 +321,31 @@ This command runs a limited answer evaluation using four selected cases from the
 
 The evaluation requires a valid `GEMINI_API_KEY` and makes external API calls. The selected cases are configured in `server/src/scripts/evaluateAnswers.ts`.
 
+### Advanced Question Answering Evaluation — Planned
+
+The expanded evaluation will cover a broader range of question-answering capabilities, including:
+
+- **Cross-lingual questions:** Hebrew questions over English documents and English questions over Hebrew documents.
+- **Paraphrased questions:** Questions that express the same meaning using different wording from the document.
+- **Indirect questions:** Questions that refer to information without explicitly using the terms found in the document.
+- **Entity-based questions:** Identifying people, organizations, roles, dates, and other details from document context.
+- **Multi-passage questions:** Questions requiring information from multiple sections or pages.
+- **Context-dependent follow-ups:** Questions that refer to information from previous questions or answers.
+- **Exact information retrieval:** Names, dates, numbers, roles, and other specific facts.
+- **Contradictory information:** Questions involving conflicting information within a document.
+- **Unanswerable questions:** Questions for which the document does not provide sufficient evidence.
+
+Evaluation will measure:
+
+- Retrieval relevance and coverage of required source passages.
+- Answer correctness and expected-fact coverage.
+- Answer faithfulness to the retrieved evidence.
+- Source relevance and citation correctness.
+- Abstention accuracy when sufficient evidence is unavailable.
+- Response latency and external API usage.
+
+The evaluation dataset will include expected answers and relevant source passages wherever possible. Regression tests will help ensure that changes to retrieval, chunking, prompts, or models do not reduce previously verified capabilities.
+
 ## Storage and Limitations
 
 - Indexed documents are persisted in `data/documents.json` by default.
@@ -278,12 +357,19 @@ The evaluation requires a valid `GEMINI_API_KEY` and makes external API calls. T
 - The frontend does not yet expose every backend capability; summarization and semantic search are available through the API.
 - Retrieval evaluation currently uses a small synthetic dataset and should not be interpreted as a general benchmark of retrieval performance.
 - Answer evaluation currently runs only four selected cases against the real Gemini API; results from this limited run should not be interpreted as a general measure of answer quality.
+- Advanced paraphrase understanding, indirect question handling, multi-passage reasoning, and context-aware follow-up questions require further implementation and evaluation.
 
 ## Project Status
 
 This repository contains a working full-stack prototype with document indexing, semantic retrieval, grounded question answering, persistent per-document question history, document management, and retrieval and answer evaluation pipelines.
 
-The project currently includes 191 passing automated tests across backend and frontend components. Features listed under **Planned** are not represented as implemented functionality.
+The project currently includes 191 passing automated tests across backend and frontend components. Features listed under **Planned** and **Future Development** are not represented as implemented functionality.
+
+The next development milestone is completing and validating the remaining Version 1.1 requirements. The final Version 1.1 phase will focus on improving and evaluating answer quality, including cross-lingual questions, paraphrased and indirect questions, multi-passage reasoning, contextual follow-ups, and reliable source-grounded answers.
+
+Version 1.1 will be considered complete only after the implemented requirements have been validated through representative evaluation datasets, measurable quality criteria, end-to-end testing, and regression tests.
+
+User registration, login, and multi-user data isolation are planned for Version 2.0, after Version 1.1 has been completed and validated.
 
 ## License
 

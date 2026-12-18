@@ -107,7 +107,7 @@ describe("App", () => {
         await screen.findByText("Document indexed successfully (2 chunks)."),
       ).toBeInTheDocument();
 
-      expect(documentApi.indexDocument).toHaveBeenCalledWith(file);
+      expect(documentApi.indexDocument).toHaveBeenCalledWith(file, undefined);
     },
   );
 
@@ -167,7 +167,7 @@ describe("App", () => {
       await screen.findByText("Document indexed successfully (2 chunks)."),
     ).toBeInTheDocument();
 
-    expect(documentApi.indexDocument).toHaveBeenCalledWith(file);
+    expect(documentApi.indexDocument).toHaveBeenCalledWith(file, undefined);
 
     fireEvent.change(screen.getByLabelText("Your question"), {
       target: { value: "What is the main point?" },
