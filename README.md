@@ -426,7 +426,7 @@ Introduce user accounts, authentication, authorization, document ownership, and 
 
 ## License
 
-The repository currently declares `ISC` in `package.json`. A corresponding `LICENSE` file should be added if the project is intended to be distributed under that license.
+This project is licensed under the ISC License. See the [LICENSE](LICENSE) file for the full license text.
 
 ## Project Documentation
 
