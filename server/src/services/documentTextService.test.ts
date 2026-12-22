@@ -164,4 +164,28 @@ describe("extractTextFromFile", () => {
       "Invalid DOCX file",
     );
   });
+
+  it("should reject a DOCX archive with document.xml larger than 10 MB", async () => {
+    const zip = new JSZip();
+
+    zip.file("word/document.xml", "A".repeat(10 * 1024 * 1024 + 1));
+
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+
+    await expect(extractTextFromFile(buffer, "docx")).rejects.toThrow(
+      "Invalid DOCX file",
+    );
+  });
+
+  it("should reject a DOCX archive with an invalid file path", async () => {
+    const zip = new JSZip();
+
+    zip.file("../word/document.xml", "<document/>");
+
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+
+    await expect(extractTextFromFile(buffer, "docx")).rejects.toThrow(
+      "Invalid DOCX file",
+    );
+  });
 });

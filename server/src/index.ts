@@ -22,11 +22,10 @@ It sends email reminders when deadlines approach.
 The system supports English only.`,
   });
 
-  console.log("AI response:");
-  console.log(response.text);
+  console.log("Gemini API call completed successfully.");
 }
 
 main().catch((error) => {
-  console.error("Failed to call Gemini API:", error);
+  console.error("Failed to call Gemini API.");
   process.exitCode = 1;
 });

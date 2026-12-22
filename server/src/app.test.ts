@@ -258,6 +258,20 @@ describe("POST /api/documents/summary", () => {
     });
   });
 
+  it("should return 413 when summary content exceeds 100,000 characters", async () => {
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .send({ content: "a".repeat(100_001) });
+
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Summary text must not exceed 100,000 characters",
+    });
+
+    expect(summarizeDocument).not.toHaveBeenCalled();
+  });
+
   it("should return 200 when summarization succeeds", async () => {
     vi.mocked(summarizeDocument).mockResolvedValue(
       "Summary line 1\nSummary line 2",
@@ -291,6 +305,14 @@ describe("POST /api/documents/summary", () => {
       error: "Failed to summarize document",
     });
   });
+
+  it("should return 413 when the JSON request body exceeds 1 MB", async () => {
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .send({ content: "a".repeat(1_100_000) });
+
+    expect(response.status).toBe(413);
+  });
 });
 
 describe("POST /api/documents/upload", () => {
@@ -320,6 +342,7 @@ describe("POST /api/documents/upload", () => {
       error: "File size must not exceed 5 MB",
     });
   });
+
   it("should return 400 when the file type is unsupported", async () => {
     const response = await request(app)
       .post("/api/documents/upload")
@@ -334,6 +357,27 @@ describe("POST /api/documents/upload", () => {
       error: "Unsupported file type or empty document",
     });
   });
+
+  it.each(["image/png", "application/json"])(
+    "should reject a PDF file with an invalid MIME type: %s",
+    async (contentType) => {
+      const response = await request(app)
+        .post("/api/documents/upload")
+        .attach("file", Buffer.from("some content"), {
+          filename: "document.pdf",
+          contentType,
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        success: false,
+        error: "Unsupported file type or empty document",
+      });
+
+      expect(extractTextFromPdf).not.toHaveBeenCalled();
+      expect(summarizeDocument).not.toHaveBeenCalled();
+    },
+  );
 
   it("should summarize a PDF successfully", async () => {
     vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document");
@@ -378,6 +422,25 @@ describe("POST /api/documents/upload", () => {
 
     expect(extractTextFromFile).toHaveBeenCalledWith(fileBuffer, "txt");
     expect(summarizeDocument).toHaveBeenCalledWith("Text file content");
+  });
+
+  it("should return 413 when extracted document text exceeds 100,000 characters", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_001));
+
+    const response = await request(app)
+      .post("/api/documents/upload")
+      .attach("file", Buffer.from("valid text"), {
+        filename: "document.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Document text must not exceed 100,000 characters",
+    });
+
+    expect(summarizeDocument).not.toHaveBeenCalled();
   });
 
   it("should summarize a Markdown file successfully", async () => {
@@ -550,6 +613,24 @@ describe("POST /api/documents/search", () => {
       success: false,
       error: "Query is required",
     });
+  });
+
+  it("should return 413 when the search query exceeds 2,000 characters", async () => {
+    const response = await request(app)
+      .post("/api/documents/search")
+      .send({
+        query: "a".repeat(2_001),
+        documentId: "existing-document-id",
+      });
+
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Search query must not exceed 2,000 characters",
+    });
+
+    expect(semanticSearch).not.toHaveBeenCalled();
+    expect(semanticSearchPrepared).not.toHaveBeenCalled();
   });
 
   it("should return 400 when no file or documentId is provided", async () => {
@@ -924,6 +1005,25 @@ describe("POST /api/documents/ask", () => {
       success: false,
       error: "Question is required",
     });
+  });
+
+  it("should return 413 when the question exceeds 2,000 characters", async () => {
+    const response = await request(app)
+      .post("/api/documents/ask")
+      .send({
+        documentId: "test-document-id",
+        question: "a".repeat(2_001),
+      });
+
+    expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Question must not exceed 2,000 characters",
+    });
+
+    expect(getDocument).not.toHaveBeenCalled();
+    expect(semanticSearchPrepared).not.toHaveBeenCalled();
+    expect(answerQuestion).not.toHaveBeenCalled();
   });
 
   it("should return 400 when the documentId is missing", async () => {

@@ -412,7 +412,8 @@ Changes to chunking, embeddings, retrieval, reranking, or prompts will be evalua
 - The evaluation datasets are currently limited and do not represent all real-world document types and question patterns.
 - Real-API answer evaluation currently covers only four selected cases.
 - Advanced paraphrase understanding, indirect questions, multi-passage reasoning, and contextual follow-ups require further implementation and evaluation.
-- Rate limiting, explicit extracted-text limits, automatic backups, and a documented retention policy remain areas for further hardening.
+- Rate limiting is not currently implemented because the application is intended for local development. It should be implemented before public deployment to protect AI-consuming endpoints from excessive requests and unexpected API costs.
+- Automatic backups and a documented retention policy remain areas for further hardening.
 
 ## Project Roadmap
 

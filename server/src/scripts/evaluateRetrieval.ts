@@ -119,14 +119,7 @@ async function runRetrievalEvaluation(): Promise<void> {
   console.log(`Evaluation completed in ${durationSeconds}s.`);
 }
 
-runRetrievalEvaluation().catch((error: unknown) => {
-  console.error("Retrieval evaluation failed:");
-
-  if (error instanceof Error) {
-    console.error(error.message);
-  } else {
-    console.error(error);
-  }
-
+runRetrievalEvaluation().catch(() => {
+  console.error("Retrieval evaluation failed.");
   process.exitCode = 1;
 });

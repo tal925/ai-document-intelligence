@@ -21,9 +21,12 @@ import { extractTextFromFile } from "./services/documentTextService.js";
 import { expandContext } from "./services/contextExpansionService.js";
 
 const app = express();
+const MAX_QUESTION_LENGTH = 2_000;
+const MAX_SEARCH_QUERY_LENGTH = 2_000;
+const MAX_SUMMARY_CONTENT_LENGTH = 100_000;
 
 // Parse incoming JSON request bodies
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 // Configure document uploads in memory with a 5 MB size limit
 const upload = multer({
@@ -149,7 +152,7 @@ function sendAiError(res: express.Response, error: unknown, message: string) {
     });
   }
 
-  console.error(message, error);
+  console.error(message);
 
   return res.status(500).json({
     success: false,
@@ -174,7 +177,7 @@ app.get("/api/documents", (_req, res) => {
       documents,
     });
   } catch (error) {
-    console.error("Failed to list documents:", error);
+    console.error("Failed to list documents");
 
     return res.status(500).json({
       success: false,
@@ -200,7 +203,7 @@ app.get("/api/documents/:documentId/history", (req, res) => {
       history,
     });
   } catch (error) {
-    console.error("Failed to retrieve document history:", error);
+    console.error("Failed to retrieve document history");
 
     return res.status(500).json({
       success: false,
@@ -226,7 +229,7 @@ app.delete("/api/documents/:documentId", (req, res) => {
       message: "Document deleted successfully",
     });
   } catch (error) {
-    console.error("Failed to delete document:", error);
+    console.error("Failed to delete document");
 
     return res.status(500).json({
       success: false,
@@ -243,6 +246,13 @@ app.post("/api/documents/summary", async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "Content is required",
+    });
+  }
+
+  if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
+    return res.status(413).json({
+      success: false,
+      error: "Summary text must not exceed 100,000 characters",
     });
   }
 
@@ -269,6 +279,13 @@ app.post("/api/documents/upload", handleDocumentUpload, async (req, res) => {
 
   try {
     const content = await extractDocumentText(req.file);
+
+    if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
+      return res.status(413).json({
+        success: false,
+        error: "Document text must not exceed 100,000 characters",
+      });
+    }
     const chunks = chunkText(content);
     const summary = await summarizeDocument(
       chunks.map((chunk) => chunk.content).join("\n"),
@@ -299,6 +316,13 @@ app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "Query is required",
+    });
+  }
+
+  if (query.length > MAX_SEARCH_QUERY_LENGTH) {
+    return res.status(413).json({
+      success: false,
+      error: "Search query must not exceed 2,000 characters",
     });
   }
 
@@ -333,6 +357,7 @@ app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
     }
 
     const content = await extractDocumentText(req.file);
+
     const chunks = chunkText(content);
     const results = await semanticSearch(query, chunks);
 
@@ -361,6 +386,13 @@ app.post("/api/documents/ask", async (req, res) => {
     return res.status(400).json({
       success: false,
       error: "Question is required",
+    });
+  }
+
+  if (question.length > MAX_QUESTION_LENGTH) {
+    return res.status(413).json({
+      success: false,
+      error: "Question must not exceed 2,000 characters",
     });
   }
 
@@ -439,6 +471,7 @@ app.post("/api/documents/index", handleDocumentUpload, async (req, res) => {
 
   try {
     const content = await extractDocumentText(req.file);
+
     const chunks = chunkText(content);
     const embeddedChunks = await prepareChunks(chunks);
     const replaceDocumentId = req.body?.replaceDocumentId;

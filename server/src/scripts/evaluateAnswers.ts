@@ -69,7 +69,7 @@ async function runAnswerEvaluation(): Promise<void> {
     });
 
     console.log(`Retrieved chunks: ${searchResults.length}`);
-    console.log(`Answer: ${answer}\n`);
+    console.log("Answer generated successfully.\n");
   }
 
   const report = evaluateAnswers(evaluatedCases);
@@ -101,6 +101,6 @@ async function runAnswerEvaluation(): Promise<void> {
 }
 
 runAnswerEvaluation().catch((error: unknown) => {
-  console.error("Answer evaluation failed:", error);
+  console.error("Answer evaluation failed.");
   process.exitCode = 1;
 });
