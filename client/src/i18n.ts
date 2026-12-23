@@ -66,6 +66,11 @@ export const translations = {
     askFailed: "קבלת התשובה נכשלה.",
     deleteFailed: "מחיקת המסמך נכשלה.",
     loadFailed: "טעינת המסמכים השמורים נכשלה.",
+    networkError: "לא ניתן להתחבר לשרת. בדקי את החיבור ונסי שוב.",
+    aiQuotaExceeded:
+      "מכסת השימוש בשירות ה-AI הסתיימה כרגע. נסי שוב מאוחר יותר.",
+    aiUnavailable: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד כמה דקות.",
+    unexpectedError: "אירעה תקלה. נסי שוב מאוחר יותר.",
     footer: "מופעל באמצעות Gemini · יצירת תשובות מבוססת אחזור (RAG)",
   },
 
@@ -138,6 +143,13 @@ export const translations = {
     askFailed: "Failed to get an answer.",
     deleteFailed: "Failed to delete the saved document.",
     loadFailed: "Failed to load saved documents.",
+    networkError:
+      "Unable to connect to the server. Check your connection and try again.",
+    aiQuotaExceeded:
+      "The AI service usage quota has been reached. Please try again later.",
+    aiUnavailable:
+      "The AI service is temporarily unavailable. Please try again in a few minutes.",
+    unexpectedError: "Something went wrong. Please try again later.",
     footer: "Powered by Gemini · Retrieval-Augmented Generation",
   },
 } as const;

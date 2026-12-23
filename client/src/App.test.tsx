@@ -12,8 +12,20 @@ import App from "./App.js";
 import * as documentApi from "./services/documentApi.js";
 
 vi.mock("./services/documentApi.js", () => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+    code?: string;
+
+    constructor(message: string, status: number, code?: string) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.code = code;
+    }
+  },
   askDocument: vi.fn(),
   deleteDocument: vi.fn(),
+  getDocumentHistory: vi.fn(),
   indexDocument: vi.fn(),
   listDocuments: vi.fn(),
 }));
@@ -26,7 +38,7 @@ function renderAppInEnglish() {
 
 describe("App", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
 
     vi.mocked(documentApi.listDocuments).mockResolvedValue({
       success: true,
@@ -207,7 +219,7 @@ describe("App", () => {
     });
 
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Failed to upload document",
+      "Failed to upload and index the document.",
     );
   });
 
@@ -491,7 +503,7 @@ describe("App", () => {
     renderAppInEnglish();
 
     expect(
-      await screen.findByText(/could not load saved documents/i),
+      await screen.findByText(/failed to load saved documents/i),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
@@ -583,7 +595,7 @@ describe("App", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Failed to delete document",
+      "Failed to delete the saved document.",
     );
 
     expect(screen.getByText("company-policy.pdf")).toBeInTheDocument();

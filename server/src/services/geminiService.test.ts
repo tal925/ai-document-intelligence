@@ -66,6 +66,34 @@ describe("summarizeDocument", () => {
     expect(generateContentMock).toHaveBeenCalledTimes(2);
   });
 
+  it("should retry a connection error and then succeed", async () => {
+    const error = new Error("Connection failed");
+    error.name = "ConnectionError";
+
+    generateContentMock
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ text: "Summary" });
+
+    const result = await summarizeDocument("Test document");
+
+    expect(result).toBe("Summary");
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("should retry a request timeout error and then succeed", async () => {
+    const error = new Error("Request timed out");
+    error.name = "RequestTimeoutError";
+
+    generateContentMock
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ text: "Summary" });
+
+    const result = await summarizeDocument("Test document");
+
+    expect(result).toBe("Summary");
+    expect(generateContentMock).toHaveBeenCalledTimes(2);
+  });
+
   it("should not retry a non-retryable error", async () => {
     const error = new Error("Invalid request");
     generateContentMock.mockRejectedValue(error);

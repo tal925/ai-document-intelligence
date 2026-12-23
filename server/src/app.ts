@@ -124,11 +124,30 @@ function isDocumentInputError(error: unknown): boolean {
 
 // Check whether Gemini rejected a request because of quota or rate limits.
 function isAiQuotaError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("status" in error)) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 429
+  );
+}
+
+function isAiUnavailableError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
     return false;
   }
 
-  return error.status === 429;
+  if ("status" in error && (error.status === 503 || error.status === 504)) {
+    return true;
+  }
+
+  if ("name" in error && typeof error.name === "string") {
+    return (
+      error.name === "ConnectionError" || error.name === "RequestTimeoutError"
+    );
+  }
+
+  return false;
 }
 
 // Return a consistent response when the AI service is unavailable.
@@ -136,18 +155,15 @@ function sendAiError(res: express.Response, error: unknown, message: string) {
   if (isAiQuotaError(error)) {
     return res.status(503).json({
       success: false,
+      code: "AI_QUOTA_EXCEEDED",
       error: "AI service quota exceeded. Please try again later.",
     });
   }
 
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "status" in error &&
-    error.status === 503
-  ) {
+  if (isAiUnavailableError(error)) {
     return res.status(503).json({
       success: false,
+      code: "AI_UNAVAILABLE",
       error: "AI service is temporarily unavailable. Please try again later.",
     });
   }
@@ -156,6 +172,7 @@ function sendAiError(res: express.Response, error: unknown, message: string) {
 
   return res.status(500).json({
     success: false,
+    code: "INTERNAL_ERROR",
     error: message,
   });
 }

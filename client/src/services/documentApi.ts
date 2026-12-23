@@ -38,21 +38,41 @@ export interface DocumentHistoryResponse {
 
 interface ApiErrorResponse {
   success: false;
+  code?: string;
   error: string;
 }
 
-async function readError(response: Response): Promise<string> {
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function readError(
+  response: Response,
+): Promise<{ message: string; code?: string }> {
   try {
     const data = (await response.json()) as Partial<ApiErrorResponse>;
 
     if (typeof data.error === "string" && data.error.trim()) {
-      return data.error;
+      return {
+        message: data.error,
+        code: data.code,
+      };
     }
   } catch {
     // The server response is not valid JSON.
   }
 
-  return "An unexpected error occurred. Please try again later.";
+  return {
+    message: "An unexpected error occurred. Please try again later.",
+  };
 }
 
 export async function indexDocument(
@@ -72,7 +92,8 @@ export async function indexDocument(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
   }
 
   return (await response.json()) as IndexDocumentResponse;
@@ -89,7 +110,8 @@ export async function listDocuments(): Promise<ListDocumentsResponse> {
   const response = await fetch(`${API_BASE_URL}/api/documents`);
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
   }
 
   return (await response.json()) as ListDocumentsResponse;
@@ -109,7 +131,8 @@ export async function deleteDocument(documentId: string): Promise<void> {
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
   }
 }
 
@@ -126,7 +149,8 @@ export async function askDocument(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
   }
 
   return (await response.json()) as AskDocumentResponse;
@@ -140,7 +164,8 @@ export async function getDocumentHistory(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
   }
 
   return (await response.json()) as DocumentHistoryResponse;

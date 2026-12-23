@@ -39,13 +39,25 @@ ${content}`,
 
 // Check whether the error is temporary.
 function isRetryableError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("status" in error)) {
+  if (typeof error !== "object" || error === null) {
     return false;
   }
 
-  const status = error.status;
+  if ("status" in error) {
+    const status = error.status;
 
-  return status === 429 || status === 500 || status === 503 || status === 504;
+    if (status === 429 || status === 500 || status === 503 || status === 504) {
+      return true;
+    }
+  }
+
+  if ("name" in error && typeof error.name === "string") {
+    return (
+      error.name === "ConnectionError" || error.name === "RequestTimeoutError"
+    );
+  }
+
+  return false;
 }
 
 // Generate a direct answer based only on relevant document chunks.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ApiError,
   askDocument,
   deleteDocument,
   getDocumentHistory,
@@ -45,6 +46,28 @@ function getSourceText(source: DocumentSource): string {
 function getSourceScore(source: DocumentSource): number | undefined {
   const value = source.score ?? source.similarity;
   return typeof value === "number" ? value : undefined;
+}
+
+function getFriendlyErrorMessage(
+  error: unknown,
+  language: Language,
+  fallbackKey: TranslationKey,
+): string {
+  if (error instanceof ApiError) {
+    if (error.code === "AI_QUOTA_EXCEEDED") {
+      return translate(language, "aiQuotaExceeded");
+    }
+
+    if (error.code === "AI_UNAVAILABLE") {
+      return translate(language, "aiUnavailable");
+    }
+  }
+
+  if (error instanceof TypeError) {
+    return translate(language, "networkError");
+  }
+
+  return translate(language, fallbackKey);
 }
 
 function isSupportedFile(file: File): boolean {
@@ -118,9 +141,7 @@ function App() {
       setDocuments(result.documents);
     } catch (err) {
       setLibraryError(
-        err instanceof Error
-          ? err.message
-          : translate(languageRef.current, "loadFailed"),
+        getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
       );
     }
   }
@@ -141,9 +162,7 @@ function App() {
     } catch (err) {
       if (requestId === historyRequestRef.current) {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load question history",
+          getFriendlyErrorMessage(err, languageRef.current, "unexpectedError"),
         );
       }
     } finally {
@@ -169,9 +188,7 @@ function App() {
       } catch (err) {
         if (active) {
           setLibraryError(
-            err instanceof Error
-              ? err.message
-              : translate(languageRef.current, "loadFailed"),
+            getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
           );
         }
       } finally {
@@ -234,7 +251,9 @@ function App() {
         setIndexedMessage("");
       }
     } catch (err) {
-      setLibraryError(err instanceof Error ? err.message : t("deleteFailed"));
+      setLibraryError(
+        getFriendlyErrorMessage(err, languageRef.current, "deleteFailed"),
+      );
     } finally {
       setDeletingDocumentId("");
     }
@@ -261,7 +280,9 @@ function App() {
 
       await refreshDocuments();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("uploadFailed"));
+      setError(
+        getFriendlyErrorMessage(err, languageRef.current, "uploadFailed"),
+      );
     } finally {
       setUploading(false);
     }
@@ -333,7 +354,7 @@ function App() {
       setAnswerResult(result);
       await loadDocumentHistory(documentId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("askFailed"));
+      setError(getFriendlyErrorMessage(err, languageRef.current, "askFailed"));
     } finally {
       askingRef.current = false;
       setAsking(false);

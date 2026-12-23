@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -163,6 +163,94 @@ describe("documentStore persistence", () => {
         document: null,
         documents: [],
       });
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("should fail when the storage file contains invalid JSON", () => {
+    const temporaryDirectory = mkdtempSync(
+      join(tmpdir(), "document-store-corrupt-test-"),
+    );
+    const storageFile = join(temporaryDirectory, "documents.json");
+
+    try {
+      writeFileSync(storageFile, "{ invalid json }", "utf-8");
+
+      const storeModule = pathToFileURL(
+        resolve("server/src/services/documentStore.ts"),
+      ).href;
+
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+          const store = await import(${JSON.stringify(storeModule)});
+          store.listDocuments();
+        `,
+        ],
+        {
+          encoding: "utf-8",
+          env: {
+            ...process.env,
+            DOCUMENT_STORE_PATH: storageFile,
+          },
+        },
+      );
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("SyntaxError");
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("should fail when writing to the storage file is not possible", () => {
+    const temporaryDirectory = mkdtempSync(
+      join(tmpdir(), "document-store-write-error-test-"),
+    );
+    const storageDirectory = join(temporaryDirectory, "documents.json");
+
+    try {
+      mkdirSync(storageDirectory);
+
+      const storeModule = pathToFileURL(
+        resolve("server/src/services/documentStore.ts"),
+      ).href;
+
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+          const store = await import(${JSON.stringify(storeModule)});
+          store.saveDocument([
+            {
+              index: 0,
+              content: "Write failure test",
+              embedding: [0.1, 0.2, 0.3]
+            }
+          ]);
+        `,
+        ],
+        {
+          encoding: "utf-8",
+          env: {
+            ...process.env,
+            DOCUMENT_STORE_PATH: storageDirectory,
+          },
+        },
+      );
+
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("EISDIR");
     } finally {
       rmSync(temporaryDirectory, { recursive: true, force: true });
     }

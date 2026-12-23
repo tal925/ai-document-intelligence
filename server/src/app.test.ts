@@ -302,6 +302,7 @@ describe("POST /api/documents/summary", () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
+      code: "INTERNAL_ERROR",
       error: "Failed to summarize document",
     });
   });
@@ -527,6 +528,7 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
+      code: "INTERNAL_ERROR",
       error: "Failed to process document",
     });
 
@@ -696,9 +698,9 @@ describe("POST /api/documents/search", () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
+      code: "INTERNAL_ERROR",
       error: "Failed to search document",
     });
-
     expect(semanticSearch).not.toHaveBeenCalled();
   });
 
@@ -962,6 +964,7 @@ describe("POST /api/documents/index", () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
+      code: "INTERNAL_ERROR",
       error: "Failed to index document",
     });
 
@@ -986,6 +989,7 @@ describe("POST /api/documents/index", () => {
     expect(response.status).toBe(503);
     expect(response.body).toEqual({
       success: false,
+      code: "AI_QUOTA_EXCEEDED",
       error: "AI service quota exceeded. Please try again later.",
     });
 
@@ -1278,6 +1282,7 @@ describe("POST /api/documents/ask", () => {
     expect(response.status).toBe(500);
     expect(response.body).toEqual({
       success: false,
+      code: "INTERNAL_ERROR",
       error: "Failed to answer question",
     });
 
@@ -1314,6 +1319,7 @@ describe("POST /api/documents/ask", () => {
     expect(response.status).toBe(503);
     expect(response.body).toEqual({
       success: false,
+      code: "AI_QUOTA_EXCEEDED",
       error: "AI service quota exceeded. Please try again later.",
     });
   });
@@ -1348,6 +1354,56 @@ describe("POST /api/documents/ask", () => {
     expect(response.status).toBe(503);
     expect(response.body).toEqual({
       success: false,
+      code: "AI_UNAVAILABLE",
+      error: "AI service is temporarily unavailable. Please try again later.",
+    });
+  });
+
+  it.each([
+    {
+      name: "deadline exceeded",
+      error: { status: 504 },
+    },
+    {
+      name: "connection error",
+      error: Object.assign(new Error("Connection failed"), {
+        name: "ConnectionError",
+      }),
+    },
+    {
+      name: "request timeout",
+      error: Object.assign(new Error("Request timed out"), {
+        name: "RequestTimeoutError",
+      }),
+    },
+  ])("should return 503 for an AI $name", async ({ error }) => {
+    const embeddedChunks = [
+      {
+        index: 0,
+        content: "A document about office policies.",
+        embedding: [0.8, 0.2],
+      },
+    ];
+
+    vi.mocked(getDocument).mockReturnValue(embeddedChunks);
+    vi.mocked(semanticSearchPrepared).mockResolvedValue([
+      {
+        index: 0,
+        content: "A document about office policies.",
+        score: 0.9,
+      },
+    ]);
+    vi.mocked(answerQuestion).mockRejectedValue(error);
+
+    const response = await request(app).post("/api/documents/ask").send({
+      documentId: "test-document-id",
+      question: "What does the document say?",
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      success: false,
+      code: "AI_UNAVAILABLE",
       error: "AI service is temporarily unavailable. Please try again later.",
     });
   });
