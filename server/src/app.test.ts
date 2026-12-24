@@ -307,6 +307,40 @@ describe("POST /api/documents/summary", () => {
     });
   });
 
+  it("should return 503 when the AI service quota is exceeded", async () => {
+    vi.mocked(summarizeDocument).mockRejectedValue({
+      status: 429,
+    });
+
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .send({ content: "A valid document" });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      success: false,
+      code: "AI_QUOTA_EXCEEDED",
+      error: "AI service quota exceeded. Please try again later.",
+    });
+  });
+
+  it("should return 503 when the AI service is temporarily unavailable", async () => {
+    vi.mocked(summarizeDocument).mockRejectedValue({
+      status: 503,
+    });
+
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .send({ content: "A valid document" });
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      success: false,
+      code: "AI_UNAVAILABLE",
+      error: "AI service is temporarily unavailable. Please try again later.",
+    });
+  });
+
   it("should return 413 when the JSON request body exceeds 1 MB", async () => {
     const response = await request(app)
       .post("/api/documents/summary")
