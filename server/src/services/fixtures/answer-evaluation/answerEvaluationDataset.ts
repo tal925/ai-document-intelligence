@@ -24,6 +24,10 @@ const expectedFactsByCaseId = {
   onboarding: ["השבוע הראשון", "הדרכת אבטחה", "מערכות החברה"],
   "remote-security": ["אימות רב-שלבי", "סיסמאות"],
   "it-support": ["מוקד התמיכה הפנימי"],
+  "password-sharing": ["אין לשתף סיסמאות"],
+  "salary-amount": [],
+  "remote-work-approval-only": ["המנהל הישיר"],
+  "support-weekend": ["ראשון עד חמישי"],
   "unsupported-benefits": [],
   "unsupported-office-location": [],
 } satisfies Record<string, string[]>;

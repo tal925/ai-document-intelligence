@@ -18,7 +18,6 @@ import {
   getDocumentHistory,
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
-import { expandContext } from "./services/contextExpansionService.js";
 
 const app = express();
 const MAX_QUESTION_LENGTH = 2_000;
@@ -451,15 +450,9 @@ app.post("/api/documents/ask", async (req, res) => {
       });
     }
 
-    console.log("[ask] Expanding retrieved context");
-
-    const expandedContext = expandContext(results, embeddedChunks);
-
-    console.log(`[ask] Context expanded. Chunks: ${expandedContext.length}`);
-
     console.log("[ask] Sending question to Gemini");
 
-    const answer = await answerQuestion(question, expandedContext);
+    const answer = await answerQuestion(question, results);
 
     console.log("[ask] Gemini answer received");
 

@@ -31,6 +31,7 @@ export async function semanticSearchPrepared(
   query: string,
   chunks: EmbeddedChunk[],
   topK: number = 3,
+  minSimilarityScore: number = MIN_SIMILARITY_SCORE,
 ): Promise<SearchResult[]> {
   if (!query.trim()) {
     throw new Error("Query cannot be empty");
@@ -53,7 +54,7 @@ export async function semanticSearchPrepared(
   }));
 
   return results
-    .filter((result) => result.score >= MIN_SIMILARITY_SCORE)
+    .filter((result) => result.score >= minSimilarityScore)
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
 }

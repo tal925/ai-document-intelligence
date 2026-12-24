@@ -13,10 +13,19 @@ import {
   evaluationCases,
   evaluationChunks,
 } from "../services/fixtures/retrieval-evaluation/retrievalEvaluationDataset.js";
+import { expandContext } from "../services/contextExpansionService.js";
 
-const TOP_K = 3;
+const TOP_K = 10;
+const EVALUATION_MIN_SIMILARITY_SCORE = -1;
 
 const SIMILARITY_THRESHOLDS = [0.62, 0.65, 0.7, 0.75, 0.8, 0.85];
+const FOCUSED_CASE_IDS = [
+  "attendance-process-combined",
+  "remote-work-days",
+  "support-escalation",
+];
+
+const FOCUSED_THRESHOLD = 0.7;
 
 interface EvaluatedCase {
   id: string;
@@ -50,6 +59,7 @@ async function runRetrievalEvaluation(): Promise<void> {
       evaluationCase.question,
       preparedChunks,
       TOP_K,
+      EVALUATION_MIN_SIMILARITY_SCORE,
     );
 
     evaluatedCases.push({
@@ -82,33 +92,98 @@ async function runRetrievalEvaluation(): Promise<void> {
   );
 
   for (const threshold of SIMILARITY_THRESHOLDS) {
-    const evaluationInputs = evaluatedCases.map((evaluationCase) => ({
-      id: evaluationCase.id,
-      retrievedChunkIndexes: evaluationCase.searchResults
+    const directEvaluationInputs = evaluatedCases.map((evaluationCase) => {
+      const thresholdResults = evaluationCase.searchResults
         .filter((result) => result.score >= threshold)
-        .slice(0, TOP_K)
-        .map((result) => result.index),
-      relevantChunkIndexes: evaluationCase.relevantChunkIndexes,
-    }));
+        .slice(0, TOP_K);
 
-    const report = evaluateRetrieval(evaluationInputs);
+      return {
+        id: evaluationCase.id,
+        retrievedChunkIndexes: thresholdResults.map((result) => result.index),
+        relevantChunkIndexes: evaluationCase.relevantChunkIndexes,
+      };
+    });
 
+    const expandedEvaluationInputs = evaluatedCases.map((evaluationCase) => {
+      const thresholdResults = evaluationCase.searchResults
+        .filter((result) => result.score >= threshold)
+        .slice(0, TOP_K);
+
+      const expandedChunks = expandContext(thresholdResults, preparedChunks);
+
+      return {
+        id: evaluationCase.id,
+        retrievedChunkIndexes: expandedChunks.map((chunk) => chunk.index),
+        relevantChunkIndexes: evaluationCase.relevantChunkIndexes,
+      };
+    });
+
+    const directReport = evaluateRetrieval(directEvaluationInputs);
+    const expandedReport = evaluateRetrieval(expandedEvaluationInputs);
+
+    console.log(`\nThreshold: ${threshold.toFixed(2)}`);
+
+    console.log("Direct retrieval:");
     console.log(
-      `${threshold.toFixed(2).padEnd(9)} | ` +
-        `${(report.answerableRecall * 100).toFixed(2).padStart(16)}% | ` +
-        `${(report.answerablePrecision * 100).toFixed(2).padStart(20)}% | ` +
-        `${(report.unanswerableFalsePositiveRate * 100).toFixed(2).padStart(15)}%`,
+      `  Recall: ${(directReport.answerableRecall * 100).toFixed(2)}%`,
+    );
+    console.log(
+      `  Precision: ${(directReport.answerablePrecision * 100).toFixed(2)}%`,
+    );
+    console.log(
+      `  Unanswerable FPR: ${(directReport.unanswerableFalsePositiveRate * 100).toFixed(2)}%`,
     );
 
-    const falsePositiveCases = report.results.filter(
-      (result) => !result.isAnswerable && result.hasRetrievedResults,
+    console.log("Expanded context:");
+    console.log(
+      `  Recall: ${(expandedReport.answerableRecall * 100).toFixed(2)}%`,
+    );
+    console.log(
+      `  Precision: ${(expandedReport.answerablePrecision * 100).toFixed(2)}%`,
+    );
+    console.log(
+      `  Unanswerable FPR: ${(expandedReport.unanswerableFalsePositiveRate * 100).toFixed(2)}%`,
+    );
+  }
+
+  console.log("");
+  console.log("========== FOCUSED CONTEXT ANALYSIS ==========");
+  console.log(`Threshold: ${FOCUSED_THRESHOLD}`);
+
+  for (const evaluationCase of evaluatedCases.filter((item) =>
+    FOCUSED_CASE_IDS.includes(item.id),
+  )) {
+    const directResults = evaluationCase.searchResults.filter(
+      (result) => result.score >= FOCUSED_THRESHOLD,
     );
 
-    if (falsePositiveCases.length > 0) {
+    const expandedChunks = expandContext(directResults, preparedChunks);
+
+    const directIndexes = new Set(directResults.map((result) => result.index));
+
+    console.log(`\nCase: ${evaluationCase.id}`);
+    console.log("Direct retrieval:");
+
+    for (const result of directResults) {
+      const relevant = evaluationCase.relevantChunkIndexes.includes(
+        result.index,
+      );
+
       console.log(
-        `  False positive cases: ${falsePositiveCases
-          .map((result) => result.id)
-          .join(", ")}`,
+        `  Chunk ${result.index} | score: ${result.score.toFixed(3)} | relevant: ${relevant}`,
+      );
+    }
+
+    console.log("Expanded context:");
+
+    for (const chunk of expandedChunks) {
+      const relevant = evaluationCase.relevantChunkIndexes.includes(
+        chunk.index,
+      );
+      const addedByExpansion = !directIndexes.has(chunk.index);
+
+      console.log(
+        `  Chunk ${chunk.index} | relevant: ${relevant} | added by expansion: ${addedByExpansion}`,
       );
     }
   }
@@ -119,7 +194,7 @@ async function runRetrievalEvaluation(): Promise<void> {
   console.log(`Evaluation completed in ${durationSeconds}s.`);
 }
 
-runRetrievalEvaluation().catch(() => {
-  console.error("Retrieval evaluation failed.");
+runRetrievalEvaluation().catch((error: unknown) => {
+  console.error("Retrieval evaluation failed:", error);
   process.exitCode = 1;
 });

@@ -148,6 +148,26 @@ export const evaluationCases: RetrievalEvaluationCase[] = [
     relevantChunkIndexes: [9],
   },
   {
+    id: "password-sharing",
+    question: "Can employees share their passwords?",
+    relevantChunkIndexes: [8],
+  },
+  {
+    id: "salary-amount",
+    question: "What is the exact monthly salary amount?",
+    relevantChunkIndexes: [],
+  },
+  {
+    id: "remote-work-approval-only",
+    question: "Who must approve remote work?",
+    relevantChunkIndexes: [0],
+  },
+  {
+    id: "support-weekend",
+    question: "Is customer support available on Friday?",
+    relevantChunkIndexes: [5],
+  },
+  {
     id: "unsupported-benefits",
     question: "How many vacation days do employees receive each year?",
     relevantChunkIndexes: [],
