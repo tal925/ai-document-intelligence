@@ -8,7 +8,7 @@ A full-stack AI-powered document intelligence application built with TypeScript,
 
 The current implementation includes document processing, semantic search, RAG-based question answering, persistent document storage, per-document question history, and automated evaluation pipelines.
 
-The remaining development work focuses on security and input controls, end-to-end validation, and improving answer quality through representative evaluation datasets.
+The remaining development work focuses on improving retrieval and answer quality, expanding evaluation datasets, and strengthening end-to-end validation.
 
 ## Features
 
@@ -22,7 +22,7 @@ The remaining development work focuses on security and input controls, end-to-en
 - Semantic search over indexed document content.
 - Initial cross-lingual retrieval support for Hebrew and English questions and documents.
 - Retrieval-Augmented Generation (RAG) for document-grounded question answering.
-- Context expansion using adjacent chunks, with duplicate removal and document-order preservation.
+- Context expansion utility for evaluation experiments, with duplicate removal and document-order preservation.
 - Prompt-injection mitigation by treating document content as untrusted input.
 - Source-grounded answer generation with instructions to avoid unsupported claims.
 - Relevant source passages and similarity scores in search and Q&A responses.
@@ -43,7 +43,7 @@ The remaining development work focuses on security and input controls, end-to-en
 - Separate evaluation reporting for answerable and unanswerable questions.
 - Synthetic retrieval dataset covering Hebrew and English queries, multi-chunk retrieval, and unanswerable questions.
 - Deterministic retrieval tests using mocked embeddings.
-- Real Gemini embedding-based retrieval evaluation with configurable Top-K.
+- Real Gemini embedding-based retrieval evaluation with configurable Top-K and similarity thresholds.
 - Answer evaluation framework measuring answer accuracy, expected-fact coverage, and abstention accuracy.
 - Answer evaluation dataset covering answerable and unanswerable questions.
 - Automated answer evaluation tests using mocked dependencies.
@@ -160,7 +160,7 @@ ai-learning-project/
 3. **Chunking and embeddings:** Extracted text is divided into overlapping chunks and converted into embeddings.
 4. **Storage:** Indexed chunks, embeddings, document metadata, and question history are persisted in local JSON storage.
 5. **Retrieval:** A user's question is compared semantically with the indexed document chunks.
-6. **Context expansion:** Adjacent chunks are added around relevant passages, with duplicates removed and document order preserved.
+6. **Context selection:** The most relevant retrieved chunks are selected as the context for answer generation, without automatically adding adjacent chunks.
 7. **Answer generation:** The retrieved context is sent to Gemini to generate a document-grounded answer.
 8. **Sources:** The API returns the answer with relevant source passages and similarity scores.
 9. **History:** Questions, answers, sources, and timestamps are saved per document.
@@ -275,11 +275,11 @@ npm --prefix client run build
 
 ### Latest Recorded Automated Test Results
 
-- **Backend:** 163 tests passed.
-- **Frontend:** 28 tests passed.
-- **Total:** 191 tests passed across 16 test files.
+- **Backend:** 181 tests passed.
+- **Frontend:** 33 tests passed.
+- **Total:** 214 tests passed across 16 test files.
 
-These are the results of the latest recorded test run, not a guarantee that every subsequent code change has been validated.
+All tests passed in the latest validation run, with no failed tests.
 
 ### Manual Validation
 
@@ -322,22 +322,45 @@ The current synthetic dataset is intended for controlled evaluation and should n
 
 The retrieval evaluation was executed using real Gemini embeddings.
 
-- Evaluation dataset: 10 document chunks and 19 evaluation cases.
-- Top-K: 3.
-- Similarity thresholds tested: 0.62, 0.65, 0.70, 0.75, 0.80, and 0.85.
+- **Evaluation dataset:** 10 document chunks and 23 evaluation cases.
+- **Top-K:** 10.
+- **Similarity thresholds tested:** 0.62, 0.65, 0.70, 0.75, 0.80, and 0.85.
+- **Production retrieval threshold:** 0.62.
 
 | Threshold | Answerable Recall | Answerable Precision | Unanswerable FPR |
 | --------- | ----------------: | -------------------: | ---------------: |
-| 0.62      |           100.00% |               43.14% |          100.00% |
-| 0.65      |           100.00% |               55.88% |           50.00% |
-| 0.70      |           100.00% |               91.18% |           50.00% |
-| 0.75      |            85.29% |               88.24% |           50.00% |
-| 0.80      |            64.71% |               64.71% |            0.00% |
-| 0.85      |            47.06% |               47.06% |            0.00% |
+| 0.62      |           100.00% |               34.71% |          100.00% |
+| 0.65      |           100.00% |               52.50% |           66.67% |
+| 0.70      |           100.00% |               89.17% |           66.67% |
+| 0.75      |            82.50% |               85.00% |           33.33% |
+| 0.80      |            65.00% |               65.00% |            0.00% |
+| 0.85      |            45.00% |               45.00% |            0.00% |
 
-The results demonstrate a trade-off between retrieving relevant information and rejecting unsupported questions. At a threshold of 0.70, the evaluation achieved 100% answerable recall and 91.18% precision, while the unanswerable false positive rate remained 50%.
+The results demonstrate a trade-off between retrieving relevant information and rejecting unsupported questions. At a threshold of 0.70, the evaluation achieved 100% answerable recall and 89.17% precision, while the unanswerable false positive rate remained 66.67%.
+
+A higher threshold reduced false positives but also reduced the retrieval of relevant chunks. Based on the current limited dataset, the production threshold remains 0.62 rather than changing it based on a small evaluation sample.
 
 These results are based on a small synthetic dataset and do not represent a general benchmark of retrieval quality.
+
+#### Context Expansion Evaluation
+
+Context expansion was also evaluated separately to measure whether adding neighboring chunks improves the retrieved context.
+
+The comparison showed that context expansion reduced precision at every tested threshold, while recall remained unchanged at most thresholds.
+
+At a threshold of 0.70:
+
+| Metric               | Direct Retrieval | Expanded Context |
+| -------------------- | ---------------: | ---------------: |
+| Answerable Recall    |          100.00% |          100.00% |
+| Answerable Precision |           89.17% |           35.88% |
+| Unanswerable FPR     |           66.67% |           66.67% |
+
+Focused case analysis also showed that automatically adding neighboring chunks could introduce unrelated content.
+
+For this reason, the production Q&A workflow uses the directly retrieved chunks without automatic context expansion. The context expansion utility remains available for evaluation experiments.
+
+These findings are specific to the current evaluation dataset and require validation with larger and more representative datasets.
 
 ### Answer Evaluation
 
@@ -409,8 +432,11 @@ Changes to chunking, embeddings, retrieval, reranking, or prompts will be evalua
 - DOCX extraction focuses on text and does not preserve the complete original document formatting.
 - The frontend does not yet expose every backend capability; summarization and semantic search are available through the API.
 - Retrieval quality depends on document content, chunking, embeddings, and similarity thresholds.
-- The evaluation datasets are currently limited and do not represent all real-world document types and question patterns.
+- Current retrieval evaluation uses a limited synthetic dataset of 10 chunks and 23 cases; it does not represent all real-world document types and question patterns.
+- The current threshold evaluation shows a trade-off between retrieval recall, precision, and rejection of unanswerable questions. The production threshold has not yet been changed based on these limited results.
+- Context expansion can introduce unrelated neighboring chunks and reduce retrieval precision. It is therefore not used automatically in the production Q&A workflow.
 - Real-API answer evaluation currently covers only four selected cases.
+- Answer evaluation uses expected-fact matching and does not fully measure semantic correctness or answer faithfulness.
 - Advanced paraphrase understanding, indirect questions, multi-passage reasoning, and contextual follow-ups require further implementation and evaluation.
 - Rate limiting is not currently implemented because the application is intended for local development. It should be implemented before public deployment to protect AI-consuming endpoints from excessive requests and unexpected API costs.
 - Automatic backups and a documented retention policy remain areas for further hardening.

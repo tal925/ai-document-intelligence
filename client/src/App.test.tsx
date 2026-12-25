@@ -376,6 +376,12 @@ describe("App", () => {
       await screen.findByText("The document explains task management."),
     ).toBeInTheDocument();
 
+    expect(
+      screen.getByText(
+        "No relevant source passages were found for this question.",
+      ),
+    ).toBeInTheDocument();
+
     expect(fileInput).toBeEnabled();
   });
 
@@ -568,7 +574,10 @@ describe("App", () => {
           question: "What is the vacation policy?",
           answer: "Employees receive 20 vacation days.",
           sources: [
-            { content: "Employees receive 20 vacation days.", score: 0.9 },
+            {
+              content: "Vacation policy source: 20 days annually.",
+              score: 0.9,
+            },
           ],
           createdAt: "2026-10-20T11:00:00.000Z",
         },
@@ -576,7 +585,12 @@ describe("App", () => {
           id: "history-2",
           question: "What is the sick leave policy?",
           answer: "Employees receive 10 sick days.",
-          sources: [{ content: "Employees receive 10 sick days.", score: 0.8 }],
+          sources: [
+            {
+              content: "Sick leave policy source: 10 days annually.",
+              score: 0.8,
+            },
+          ],
           createdAt: "2026-10-20T12:00:00.000Z",
         },
       ],
@@ -597,6 +611,12 @@ describe("App", () => {
       "Employees receive 20 vacation days.",
     );
 
+    expect(
+      screen.getByText("Vacation policy source: 20 days annually."),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Similarity: 90.0%")).toBeInTheDocument();
+
     fireEvent.click(
       screen.getByRole("button", {
         name: /what is the sick leave policy/i,
@@ -606,6 +626,16 @@ describe("App", () => {
     expect(document.querySelector(".answer-text")).toHaveTextContent(
       "Employees receive 10 sick days.",
     );
+
+    expect(
+      screen.getByText("Sick leave policy source: 10 days annually."),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Similarity: 80.0%")).toBeInTheDocument();
+
+    expect(
+      screen.queryByText("Vacation policy source: 20 days annually."),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.queryByText("Employees receive 20 vacation days."),

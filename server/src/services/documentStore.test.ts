@@ -183,7 +183,13 @@ describe("documentStore", () => {
     expect(history).toHaveLength(1);
     expect(history?.[0]?.question).toBe("What does the system send?");
     expect(history?.[0]?.answer).toBe("The system sends email reminders.");
-    expect(history?.[0]?.sources).toHaveLength(1);
+    expect(history?.[0]?.sources).toEqual([
+      {
+        index: 0,
+        content: "The system sends email reminders.",
+        score: 0.95,
+      },
+    ]);
   });
 
   it("should return history from newest to oldest", () => {
