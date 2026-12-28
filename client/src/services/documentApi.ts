@@ -99,9 +99,12 @@ export async function indexDocument(
   return (await response.json()) as IndexDocumentResponse;
 }
 
+export type DocumentStatus = "pending" | "processing" | "completed" | "failed";
+
 export interface DocumentSummary {
   id: string;
   fileName: string;
+  status: DocumentStatus;
   createdAt: string;
   updatedAt: string;
 }

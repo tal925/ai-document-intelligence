@@ -516,6 +516,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -533,6 +534,135 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["pending", "Pending"],
+    ["processing", "Processing"],
+    ["failed", "Failed"],
+  ] as const)(
+    "shows the %s status and only allows deleting the document",
+    async (status, label) => {
+      vi.mocked(documentApi.listDocuments).mockResolvedValue({
+        success: true,
+        documents: [
+          {
+            id: "saved-doc-123",
+            fileName: "report.pdf",
+            status,
+            createdAt: "2026-10-20T10:00:00.000Z",
+            updatedAt: "2026-10-20T10:00:00.000Z",
+          },
+        ],
+      });
+
+      renderAppInEnglish();
+
+      expect(await screen.findByText(label)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /^report\.pdf/ }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "Delete report.pdf" }),
+      ).toBeEnabled();
+    },
+  );
+
+  it("refreshes the document list after a failed upload", async () => {
+    vi.mocked(documentApi.listDocuments)
+      .mockResolvedValueOnce({ success: true, documents: [] })
+      .mockResolvedValueOnce({
+        success: true,
+        documents: [
+          {
+            id: "failed-doc",
+            fileName: "report.txt",
+            status: "failed",
+            createdAt: "2026-10-20T10:00:00.000Z",
+            updatedAt: "2026-10-20T10:00:00.000Z",
+          },
+        ],
+      });
+    vi.mocked(documentApi.indexDocument).mockRejectedValue(
+      new documentApi.ApiError("Server error", 503, "AI_UNAVAILABLE"),
+    );
+
+    renderAppInEnglish();
+    await screen.findByText(/no saved documents yet/i);
+
+    fireEvent.change(screen.getByLabelText(/choose a document/i), {
+      target: {
+        files: [new File(["text"], "report.txt", { type: "text/plain" })],
+      },
+    });
+
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /ai service is temporarily unavailable/i,
+    );
+  });
+
+  describe("when replacing a document fails", () => {
+    async function replaceWithError(error: Error) {
+      vi.mocked(documentApi.listDocuments).mockResolvedValue({
+        success: true,
+        documents: [
+          {
+            id: "saved-doc-123",
+            fileName: "report.txt",
+            status: "completed",
+            createdAt: "2026-10-20T10:00:00.000Z",
+            updatedAt: "2026-10-20T10:00:00.000Z",
+          },
+        ],
+      });
+      vi.mocked(documentApi.getDocumentHistory).mockResolvedValue({
+        success: true,
+        history: [],
+      });
+      vi.mocked(documentApi.indexDocument).mockRejectedValue(error);
+
+      renderAppInEnglish();
+      await screen.findByText("report.txt");
+
+      const file = new File(["new"], "report.txt", { type: "text/plain" });
+      fireEvent.change(screen.getByLabelText(/choose a document/i), {
+        target: { files: [file] },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Replace existing document" }),
+      );
+
+      const alert = await screen.findByRole("alert");
+      expect(documentApi.indexDocument).toHaveBeenCalledWith(
+        file,
+        "saved-doc-123",
+      );
+      return alert;
+    }
+
+    it("returns to the previous version and its history", async () => {
+      const alert = await replaceWithError(
+        new documentApi.ApiError("Server error", 503, "AI_UNAVAILABLE"),
+      );
+
+      expect(alert).toHaveTextContent(/temporarily unavailable/i);
+      expect(alert).toHaveTextContent(/previous version was kept/i);
+      expect(documentApi.getDocumentHistory).toHaveBeenCalledWith(
+        "saved-doc-123",
+      );
+      expect(screen.getByLabelText("Your question")).toBeEnabled();
+    });
+
+    it.each([
+      ["the document is missing", () => new documentApi.ApiError("", 404)],
+      ["the network fails", () => new TypeError("Failed to fetch")],
+    ])("does not claim it was kept when %s", async (_reason, createError) => {
+      const alert = await replaceWithError(createError());
+
+      expect(alert).not.toHaveTextContent(/previous version was kept/i);
+      expect(screen.getByLabelText("Your question")).toBeDisabled();
+    });
+  });
+
   it("shows an empty message when a document has no question history", async () => {
     vi.mocked(documentApi.listDocuments).mockResolvedValue({
       success: true,
@@ -540,6 +670,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -571,6 +702,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -597,6 +729,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -643,6 +776,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -732,6 +866,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -797,6 +932,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -827,6 +963,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -856,6 +993,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -883,6 +1021,7 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
@@ -943,12 +1082,14 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
         {
           id: "saved-doc-456",
           fileName: "employee-guide.pdf",
+          status: "completed",
           createdAt: "2026-10-21T10:00:00.000Z",
           updatedAt: "2026-10-21T10:00:00.000Z",
         },
@@ -1022,12 +1163,14 @@ describe("App", () => {
         {
           id: "saved-doc-123",
           fileName: "company-policy.pdf",
+          status: "completed",
           createdAt: "2026-10-20T10:00:00.000Z",
           updatedAt: "2026-10-20T10:00:00.000Z",
         },
         {
           id: "saved-doc-456",
           fileName: "employee-guide.pdf",
+          status: "completed",
           createdAt: "2026-10-21T10:00:00.000Z",
           updatedAt: "2026-10-21T10:00:00.000Z",
         },

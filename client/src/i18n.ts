@@ -15,6 +15,10 @@ export const translations = {
     loadingDocuments: "טוען מסמכים שמורים...",
     noDocuments: "עדיין אין מסמכים שמורים. העלי מסמך כדי להתחיל.",
     dateUnavailable: "התאריך אינו זמין",
+    statusPending: "ממתין",
+    statusProcessing: "בעיבוד",
+    statusFailed: "נכשל",
+    documentNotReady: "המסמך עדיין לא מוכן לשימוש.",
     delete: "מחיקה",
     deleting: "מוחק...",
     deleteConfirmation: 'האם למחוק את המסמך "{fileName}"?',
@@ -33,6 +37,7 @@ export const translations = {
     noExtractableText:
       "לא נמצא טקסט בקובץ. אם זה מסמך סרוק, יש להעלות גרסה שאפשר לסמן בה טקסט.",
     uploadFailed: "העלאת המסמך והאינדוקס שלו נכשלו.",
+    previousVersionKept: "ההחלפה נכשלה. הגרסה הקודמת נשמרה.",
 
     duplicateTitle: "המסמך כבר קיים",
     duplicateDescription:
@@ -93,6 +98,10 @@ export const translations = {
     loadingDocuments: "Loading saved documents...",
     noDocuments: "No saved documents yet. Upload a document to get started.",
     dateUnavailable: "Date unavailable",
+    statusPending: "Pending",
+    statusProcessing: "Processing",
+    statusFailed: "Failed",
+    documentNotReady: "The document is not ready to use yet.",
     delete: "Delete",
     deleting: "Deleting...",
     deleteConfirmation: 'Are you sure you want to delete "{fileName}"?',
@@ -113,6 +122,8 @@ export const translations = {
     noExtractableText:
       "No text was found in the file. If it is a scanned document, upload a version with selectable text.",
     uploadFailed: "Failed to upload and index the document.",
+    previousVersionKept:
+      "The document was not replaced. The previous version was kept.",
 
     duplicateTitle: "Document already exists",
     duplicateDescription:

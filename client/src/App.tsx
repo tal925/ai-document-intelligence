@@ -57,7 +57,15 @@ const ERROR_MESSAGE_KEYS = new Map<string, TranslationKey>([
   ["NO_EXTRACTABLE_TEXT", "noExtractableText"],
   ["FILE_TOO_LARGE", "fileTooLarge"],
   ["TEXT_TOO_LONG", "textTooLong"],
+  ["DOCUMENT_NOT_READY", "documentNotReady"],
 ]);
+
+// Labels for documents that cannot be used yet.
+const STATUS_LABEL_KEYS = {
+  pending: "statusPending",
+  processing: "statusProcessing",
+  failed: "statusFailed",
+} as const;
 
 function getFriendlyErrorMessage(
   error: unknown,
@@ -268,7 +276,7 @@ function App() {
     }
   }
 
-  async function uploadFile(file: File, replaceDocumentId?: string) {
+  async function uploadFile(file: File, documentToReplace?: DocumentSummary) {
     setError("");
     historyRequestRef.current++;
     setQuestionHistory([]);
@@ -281,18 +289,35 @@ function App() {
     setUploading(true);
 
     try {
-      const result = await indexDocument(file, replaceDocumentId);
+      const result = await indexDocument(file, documentToReplace?.id);
 
       setDocumentId(result.documentId);
       await loadDocumentHistory(result.documentId);
       setIndexedMessage(t("indexedMessage", { count: result.chunksCount }));
-
-      await refreshDocuments();
     } catch (err) {
-      setError(
-        getFriendlyErrorMessage(err, languageRef.current, "uploadFailed"),
+      let message = getFriendlyErrorMessage(
+        err,
+        languageRef.current,
+        "uploadFailed",
       );
+
+      // Return to the previous version only when the server confirmed the
+      // failure. A network error does not tell whether the document changed.
+      if (
+        documentToReplace?.status === "completed" &&
+        err instanceof ApiError &&
+        err.status !== 404
+      ) {
+        setSelectedFile(null);
+        setDocumentId(documentToReplace.id);
+        await loadDocumentHistory(documentToReplace.id);
+        message += ` ${translate(languageRef.current, "previousVersionKept")}`;
+      }
+
+      setError(message);
     } finally {
+      // A failed document is also saved, so refresh the list in both cases.
+      await refreshDocuments();
       setUploading(false);
     }
   }
@@ -332,7 +357,7 @@ function App() {
     const { file, document } = pendingDuplicate;
     setPendingDuplicate(null);
 
-    await uploadFile(file, document.id);
+    await uploadFile(file, document);
   }
 
   async function handleSaveAsNew() {
@@ -463,7 +488,10 @@ function App() {
                         }`}
                         type="button"
                         disabled={
-                          uploading || asking || Boolean(deletingDocumentId)
+                          document.status !== "completed" ||
+                          uploading ||
+                          asking ||
+                          Boolean(deletingDocumentId)
                         }
                         aria-pressed={documentId === document.id}
                         onClick={() => handleSelectDocument(document)}
@@ -471,6 +499,14 @@ function App() {
                         <span className="document-name">
                           {document.fileName}
                         </span>
+
+                        {document.status !== "completed" && (
+                          <span
+                            className={`document-status ${document.status}`}
+                          >
+                            {t(STATUS_LABEL_KEYS[document.status])}
+                          </span>
+                        )}
 
                         <span className="document-date">
                           {Number.isNaN(Date.parse(document.updatedAt))

@@ -6,9 +6,26 @@ import {
   getDocumentHistory,
   listDocuments,
   replaceDocument,
-  saveDocument,
+  completeDocument,
+  createDocument,
+  failInterruptedDocuments,
+  getDocumentDetails,
+  getDocumentStatus,
+  setDocumentStatus,
 } from "./documentStore.js";
+import type { DocumentDetails } from "./documentStore.js";
 import type { EmbeddedChunk } from "./semanticSearchService.js";
+
+// Create a document that is ready to use.
+function saveDocument(
+  chunks: EmbeddedChunk[],
+  fileName: string,
+  details?: DocumentDetails,
+): string {
+  const documentId = createDocument(fileName, details);
+  completeDocument(documentId, chunks);
+  return documentId;
+}
 
 describe("documentStore", () => {
   const chunks: EmbeddedChunk[] = [
@@ -246,5 +263,101 @@ describe("documentStore", () => {
     );
 
     expect(updatedDocument?.fileName).toBe("new-name.pdf");
+  });
+
+  it("should move a document from pending to processing to completed", () => {
+    const documentId = createDocument("report.pdf");
+    expect(getDocumentStatus(documentId)).toBe("pending");
+    expect(getDocument(documentId)).toEqual([]);
+
+    expect(setDocumentStatus(documentId, "processing")).toBe(true);
+    expect(getDocumentStatus(documentId)).toBe("processing");
+
+    expect(completeDocument(documentId, chunks)).toBe(true);
+    expect(getDocumentStatus(documentId)).toBe("completed");
+    expect(getDocument(documentId)).toEqual(chunks);
+  });
+
+  it("should not restore a document deleted during processing", () => {
+    const documentId = createDocument("report.pdf");
+    deleteDocument(documentId);
+
+    expect(completeDocument(documentId, chunks)).toBe(false);
+    expect(setDocumentStatus(documentId, "failed")).toBe(false);
+    expect(getDocumentStatus(documentId)).toBeUndefined();
+  });
+
+  it("should mark only unfinished documents as failed after a restart", () => {
+    const pendingId = createDocument("pending.pdf");
+    const processingId = createDocument("processing.pdf");
+    const completedId = saveDocument(chunks, "completed.pdf");
+    setDocumentStatus(processingId, "processing");
+
+    failInterruptedDocuments();
+
+    expect(getDocumentStatus(pendingId)).toBe("failed");
+    expect(getDocumentStatus(processingId)).toBe("failed");
+    expect(getDocumentStatus(completedId)).toBe("completed");
+  });
+
+  it("should return one document with its text but without its chunks", () => {
+    const documentId = saveDocument(chunks, "report.pdf", {
+      size: 1234,
+      text: "Full document text",
+    });
+
+    const details = getDocumentDetails(documentId);
+
+    expect(details).toMatchObject({
+      id: documentId,
+      fileName: "report.pdf",
+      status: "completed",
+      text: "Full document text",
+    });
+    expect(details).not.toHaveProperty("chunks");
+    expect(details).not.toHaveProperty("history");
+    expect(getDocumentDetails("unknown-document-id")).toBeUndefined();
+  });
+
+  it("should list the file details without the full text", () => {
+    const documentId = saveDocument(chunks, "Report.PDF", {
+      size: 1234,
+      text: "Full document text",
+    });
+
+    const savedDocument = listDocuments().find(
+      (document) => document.id === documentId,
+    );
+
+    expect(savedDocument).toMatchObject({
+      fileType: "pdf",
+      status: "completed",
+      size: 1234,
+    });
+    expect(savedDocument).not.toHaveProperty("text");
+  });
+
+  it("should update the file details when replacing a document", () => {
+    const documentId = saveDocument(chunks, "old.pdf", {
+      size: 100,
+      text: "Old text",
+    });
+
+    replaceDocument(documentId, chunks, "new.docx", {
+      size: 200,
+      text: "New text",
+    });
+
+    expect(
+      listDocuments().find((document) => document.id === documentId),
+    ).toMatchObject({ fileType: "docx", status: "completed", size: 200 });
+  });
+
+  it("should use an unknown file type when the name has no extension", () => {
+    const documentId = saveDocument(chunks, "README");
+
+    expect(
+      listDocuments().find((document) => document.id === documentId),
+    ).toMatchObject({ fileType: "unknown", size: null });
   });
 });

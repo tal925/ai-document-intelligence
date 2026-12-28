@@ -5,7 +5,11 @@ import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
 import { chunkText } from "./services/chunkingService.js";
 import {
-  saveDocument,
+  createDocument,
+  completeDocument,
+  getDocumentDetails,
+  getDocumentStatus,
+  setDocumentStatus,
   replaceDocument,
   getDocument,
   listDocuments,
@@ -15,6 +19,7 @@ import {
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
 import { isConnectionError } from "./services/retryService.js";
+import type { EmbeddedChunk } from "./services/semanticSearchService.js";
 
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
@@ -258,6 +263,15 @@ export function createApp(
     });
   }
 
+  // Return a consistent response when a document cannot be used yet.
+  function sendDocumentNotReady(res: express.Response) {
+    return res.status(409).json({
+      success: false,
+      code: "DOCUMENT_NOT_READY",
+      error: "Document is not ready to use",
+    });
+  }
+
   // Check whether Gemini rejected a request because of quota or rate limits.
   function isAiQuotaError(error: unknown): boolean {
     return (
@@ -329,6 +343,34 @@ export function createApp(
       return res.status(500).json({
         success: false,
         error: "Failed to list documents",
+      });
+    }
+  });
+
+  // Retrieve the details of one document, without its full text
+  app.get("/api/documents/:documentId", (req, res) => {
+    try {
+      const details = getDocumentDetails(req.params.documentId);
+
+      if (!details) {
+        return res.status(404).json({
+          success: false,
+          error: "Document not found",
+        });
+      }
+
+      const { text: _text, ...document } = details;
+
+      return res.status(200).json({
+        success: true,
+        document,
+      });
+    } catch (error) {
+      console.error("Failed to retrieve document");
+
+      return res.status(500).json({
+        success: false,
+        error: "Failed to retrieve document",
       });
     }
   });
@@ -416,6 +458,47 @@ export function createApp(
     }
   });
 
+  // Generate a summary for a previously indexed document
+  app.post("/api/documents/:documentId/summary", async (req, res) => {
+    const { documentId } = req.params;
+
+    try {
+      const details = getDocumentDetails(documentId);
+
+      if (!details) {
+        return res.status(404).json({
+          success: false,
+          error: "Document not found",
+        });
+      }
+
+      if (details.status !== "completed") {
+        return sendDocumentNotReady(res);
+      }
+
+      // Older documents have no saved text, so use their chunks instead.
+      const content =
+        details.text ??
+        (getDocument(documentId) ?? [])
+          .map((chunk) => chunk.content)
+          .join("\n");
+
+      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+        return sendTextTooLong(res);
+      }
+
+      const summary = await aiServices.summarizeDocument(content);
+
+      return res.status(200).json({
+        success: true,
+        documentId,
+        summary,
+      });
+    } catch (error) {
+      return sendAiError(res, error, "Failed to summarize document");
+    }
+  });
+
   // Upload a supported document and generate a summary
   app.post("/api/documents/upload", handleDocumentUpload, async (req, res) => {
     if (!req.file) {
@@ -481,6 +564,10 @@ export function createApp(
             success: false,
             error: "Document not found",
           });
+        }
+
+        if (getDocumentStatus(documentId) !== "completed") {
+          return sendDocumentNotReady(res);
         }
 
         const results = await aiServices.semanticSearchPrepared(
@@ -564,6 +651,10 @@ export function createApp(
         });
       }
 
+      if (getDocumentStatus(documentId) !== "completed") {
+        return sendDocumentNotReady(res);
+      }
+
       console.log("[ask] Starting semantic search");
 
       const results = await aiServices.semanticSearchPrepared(
@@ -619,6 +710,9 @@ export function createApp(
       });
     }
 
+    // Set only for a new document, so a failure can be saved in its status.
+    let newDocumentId: string | undefined;
+
     try {
       const content = await extractDocumentText(req.file);
 
@@ -627,28 +721,54 @@ export function createApp(
       }
 
       const chunks = chunkText(content);
-      const embeddedChunks = await aiServices.prepareChunks(chunks);
       const replaceDocumentId = req.body?.replaceDocumentId;
+      const details = { size: req.file.size, text: content };
 
       let documentId: string;
+      let embeddedChunks: EmbeddedChunk[];
 
       if (typeof replaceDocumentId === "string" && replaceDocumentId.trim()) {
+        const sendReplaceNotFound = () =>
+          res.status(404).json({
+            success: false,
+            error: "Document to replace was not found",
+          });
+
+        // Check first, so the AI service is not called for a missing document.
+        if (!getDocumentStatus(replaceDocumentId)) {
+          return sendReplaceNotFound();
+        }
+
+        // The previous version stays in place until the new one is ready.
+        embeddedChunks = await aiServices.prepareChunks(chunks);
+
         const replaced = replaceDocument(
           replaceDocumentId,
           embeddedChunks,
           req.file.originalname,
+          details,
         );
 
+        // The document may have been deleted while the new one was processed.
         if (!replaced) {
-          return res.status(404).json({
-            success: false,
-            error: "Document to replace was not found",
-          });
+          return sendReplaceNotFound();
         }
 
         documentId = replaceDocumentId;
       } else {
-        documentId = saveDocument(embeddedChunks, req.file.originalname);
+        documentId = createDocument(req.file.originalname, details);
+        newDocumentId = documentId;
+
+        setDocumentStatus(documentId, "processing");
+        embeddedChunks = await aiServices.prepareChunks(chunks);
+
+        // The document may have been deleted while it was being processed.
+        if (!completeDocument(documentId, embeddedChunks)) {
+          return res.status(404).json({
+            success: false,
+            error: "Document not found",
+          });
+        }
       }
 
       return res.status(201).json({
@@ -658,6 +778,15 @@ export function createApp(
         chunksCount: embeddedChunks.length,
       });
     } catch (error) {
+      if (newDocumentId) {
+        try {
+          setDocumentStatus(newDocumentId, "failed");
+        } catch {
+          // Keep the original error in the response.
+          console.error("Failed to save document status");
+        }
+      }
+
       const inputError = getDocumentInputError(error);
 
       if (inputError) {

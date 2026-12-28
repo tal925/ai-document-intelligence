@@ -11,7 +11,12 @@ import {
   semanticSearchPrepared,
 } from "./services/semanticSearchService.js";
 import {
-  saveDocument,
+  createDocument,
+  completeDocument,
+  getDocumentDetails,
+  getDocumentStatus,
+  setDocumentStatus,
+  replaceDocument,
   getDocument,
   listDocuments,
   deleteDocument,
@@ -45,7 +50,12 @@ vi.mock("./services/semanticSearchService.js", () => ({
 
 // Replace document storage with controllable mocks.
 vi.mock("./services/documentStore.js", () => ({
-  saveDocument: vi.fn(),
+  createDocument: vi.fn(),
+  completeDocument: vi.fn(),
+  getDocumentDetails: vi.fn(),
+  getDocumentStatus: vi.fn(),
+  setDocumentStatus: vi.fn(),
+  replaceDocument: vi.fn(),
   getDocument: vi.fn(),
   listDocuments: vi.fn(),
   deleteDocument: vi.fn(),
@@ -67,6 +77,176 @@ beforeEach(() => {
   vi.mocked(chunkText).mockImplementation((content) => [{ index: 0, content }]);
 
   vi.mocked(getDocument).mockReturnValue(undefined);
+  vi.mocked(getDocumentStatus).mockReturnValue("completed");
+  vi.mocked(completeDocument).mockReturnValue(true);
+});
+
+const documentDetails = {
+  id: "document-123",
+  fileName: "report.pdf",
+  fileType: "pdf",
+  status: "completed" as const,
+  size: 1234,
+  text: "Full document text",
+  createdAt: "2026-10-26T10:00:00.000Z",
+  updatedAt: "2026-10-26T10:00:00.000Z",
+};
+
+describe("GET /api/documents/:documentId", () => {
+  it("should return the document details without the full text", async () => {
+    vi.mocked(getDocumentDetails).mockReturnValue(documentDetails);
+
+    const response = await request(app).get("/api/documents/document-123");
+
+    const { text: _text, ...document } = documentDetails;
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true, document });
+    expect(getDocumentDetails).toHaveBeenCalledWith("document-123");
+  });
+
+  it("should return 404 when the document does not exist", async () => {
+    const response = await request(app).get("/api/documents/missing");
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Document not found",
+    });
+  });
+
+  it("should return 500 when reading the document fails", async () => {
+    vi.mocked(getDocumentDetails).mockImplementation(() => {
+      throw new Error("Storage unavailable");
+    });
+
+    const response = await request(app).get("/api/documents/document-123");
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Failed to retrieve document",
+    });
+  });
+});
+
+describe("POST /api/documents/:documentId/summary", () => {
+  const summaryUrl = "/api/documents/document-123/summary";
+
+  it("should summarize the saved text", async () => {
+    vi.mocked(getDocumentDetails).mockReturnValue(documentDetails);
+    vi.mocked(summarizeDocument).mockResolvedValue("Short summary");
+
+    const response = await request(app).post(summaryUrl);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      success: true,
+      documentId: "document-123",
+      summary: "Short summary",
+    });
+    expect(summarizeDocument).toHaveBeenCalledWith("Full document text");
+  });
+
+  it("should summarize the chunks of an older document without text", async () => {
+    vi.mocked(getDocumentDetails).mockReturnValue({
+      ...documentDetails,
+      text: null,
+    });
+    vi.mocked(getDocument).mockReturnValue([
+      { index: 0, content: "First", embedding: [0.1] },
+      { index: 1, content: "Second", embedding: [0.2] },
+    ]);
+    vi.mocked(summarizeDocument).mockResolvedValue("Short summary");
+
+    const response = await request(app).post(summaryUrl);
+
+    expect(response.status).toBe(200);
+    expect(summarizeDocument).toHaveBeenCalledWith("First\nSecond");
+  });
+
+  it("should return 404 when the document does not exist", async () => {
+    const response = await request(app).post(summaryUrl);
+
+    expect(response.status).toBe(404);
+    expect(summarizeDocument).not.toHaveBeenCalled();
+  });
+
+  it.each(["pending", "processing", "failed"] as const)(
+    "should return 409 when the status is %s",
+    async (status) => {
+      vi.mocked(getDocumentDetails).mockReturnValue({
+        ...documentDetails,
+        status,
+      });
+
+      const response = await request(app).post(summaryUrl);
+
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe("DOCUMENT_NOT_READY");
+      expect(summarizeDocument).not.toHaveBeenCalled();
+    },
+  );
+
+  it("should return 413 when the text is too long", async () => {
+    vi.mocked(getDocumentDetails).mockReturnValue({
+      ...documentDetails,
+      text: "a".repeat(100_001),
+    });
+
+    const response = await request(app).post(summaryUrl);
+
+    expect(response.status).toBe(413);
+    expect(response.body.code).toBe("TEXT_TOO_LONG");
+    expect(summarizeDocument).not.toHaveBeenCalled();
+  });
+
+  it("should return 503 when the AI service quota is exceeded", async () => {
+    vi.mocked(getDocumentDetails).mockReturnValue(documentDetails);
+    vi.mocked(summarizeDocument).mockRejectedValue({ status: 429 });
+
+    const response = await request(app).post(summaryUrl);
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe("AI_QUOTA_EXCEEDED");
+  });
+
+  it("should apply the rate limit", async () => {
+    const limitedApp = createApp(undefined, 1);
+
+    await request(limitedApp).post(summaryUrl);
+    const response = await request(limitedApp).post(summaryUrl);
+
+    expect(response.status).toBe(429);
+  });
+});
+
+describe("Documents that are not ready", () => {
+  it.each([
+    ["ask", "pending"],
+    ["ask", "processing"],
+    ["ask", "failed"],
+    ["search", "pending"],
+    ["search", "processing"],
+    ["search", "failed"],
+  ] as const)(
+    "should return 409 from /%s when the status is %s",
+    async (route, status) => {
+      vi.mocked(getDocument).mockReturnValue([]);
+      vi.mocked(getDocumentStatus).mockReturnValue(status);
+
+      const response = await request(app)
+        .post(`/api/documents/${route}`)
+        .send({ documentId: "document-123", question: "Test", query: "Test" });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({
+        success: false,
+        code: "DOCUMENT_NOT_READY",
+        error: "Document is not ready to use",
+      });
+      expect(semanticSearchPrepared).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("GET /api/health", () => {
@@ -87,6 +267,9 @@ describe("GET /api/documents", () => {
       {
         id: "document-123",
         fileName: "report.pdf",
+        fileType: "pdf",
+        status: "completed" as const,
+        size: 1234,
         createdAt: "2026-10-26T10:00:00.000Z",
         updatedAt: "2026-10-26T10:00:00.000Z",
       },
@@ -895,7 +1078,7 @@ describe("POST /api/documents/index", () => {
       "Employees can work from home two days a week.",
     );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
-    vi.mocked(saveDocument).mockReturnValue("test-document-id");
+    vi.mocked(createDocument).mockReturnValue("test-document-id");
 
     const response = await request(app)
       .post("/api/documents/index")
@@ -918,7 +1101,14 @@ describe("POST /api/documents/index", () => {
         content: "Employees can work from home two days a week.",
       },
     ]);
-    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "sample.pdf");
+    expect(completeDocument).toHaveBeenCalledWith(
+      response.body.documentId,
+      embeddedChunks,
+    );
+    expect(createDocument).toHaveBeenCalledWith("sample.pdf", {
+      size: Buffer.byteLength("fake PDF content"),
+      text: "Employees can work from home two days a week.",
+    });
   });
 
   it("should preserve a Hebrew filename when indexing a PDF", async () => {
@@ -934,7 +1124,7 @@ describe("POST /api/documents/index", () => {
 
     vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document.");
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
-    vi.mocked(saveDocument).mockReturnValue("hebrew-document-id");
+    vi.mocked(createDocument).mockReturnValue("hebrew-document-id");
 
     const response = await request(app)
       .post("/api/documents/index")
@@ -944,7 +1134,14 @@ describe("POST /api/documents/index", () => {
       });
 
     expect(response.status).toBe(201);
-    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, hebrewFileName);
+    expect(completeDocument).toHaveBeenCalledWith(
+      response.body.documentId,
+      embeddedChunks,
+    );
+    expect(createDocument).toHaveBeenCalledWith(hebrewFileName, {
+      size: Buffer.byteLength("fake PDF content"),
+      text: "A valid PDF document.",
+    });
   });
 
   it("should index a TXT file successfully", async () => {
@@ -958,7 +1155,7 @@ describe("POST /api/documents/index", () => {
 
     vi.mocked(extractTextFromFile).mockResolvedValue("Text document content");
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
-    vi.mocked(saveDocument).mockReturnValue("txt-document-id");
+    vi.mocked(createDocument).mockReturnValue("txt-document-id");
 
     const response = await request(app)
       .post("/api/documents/index")
@@ -970,7 +1167,81 @@ describe("POST /api/documents/index", () => {
     expect(response.status).toBe(201);
     expect(response.body.documentId).toBe("txt-document-id");
     expect(response.body.chunksCount).toBe(1);
-    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "document.txt");
+    expect(completeDocument).toHaveBeenCalledWith(
+      response.body.documentId,
+      embeddedChunks,
+    );
+    expect(createDocument).toHaveBeenCalledWith("document.txt", {
+      size: Buffer.byteLength("Text document content"),
+      text: "Text document content",
+    });
+  });
+
+  it("should pass the file details when replacing a document", async () => {
+    const embeddedChunks = [
+      { index: 0, content: "New content", embedding: [0.5, 0.5] },
+    ];
+
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
+    vi.mocked(replaceDocument).mockReturnValue(true);
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .field("replaceDocumentId", "document-123")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.documentId).toBe("document-123");
+    expect(replaceDocument).toHaveBeenCalledWith(
+      "document-123",
+      embeddedChunks,
+      "new.txt",
+      { size: Buffer.byteLength("New content"), text: "New content" },
+    );
+    expect(createDocument).not.toHaveBeenCalled();
+  });
+
+  it("should not call the AI service when the document to replace is missing", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(getDocumentStatus).mockReturnValue(undefined);
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .field("replaceDocumentId", "missing-document")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Document to replace was not found",
+    });
+    expect(prepareChunks).not.toHaveBeenCalled();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("should keep the previous version when processing the new one fails", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(prepareChunks).mockRejectedValue({ status: 503 });
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .field("replaceDocumentId", "document-123")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(503);
+    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(setDocumentStatus).not.toHaveBeenCalled();
+    expect(createDocument).not.toHaveBeenCalled();
   });
 
   it("should index a Markdown file successfully", async () => {
@@ -990,7 +1261,7 @@ describe("POST /api/documents/index", () => {
       "# Project Overview\nMarkdown document content",
     );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
-    vi.mocked(saveDocument).mockReturnValue("markdown-document-id");
+    vi.mocked(createDocument).mockReturnValue("markdown-document-id");
 
     const response = await request(app)
       .post("/api/documents/index")
@@ -1002,7 +1273,14 @@ describe("POST /api/documents/index", () => {
     expect(response.status).toBe(201);
     expect(response.body.documentId).toBe("markdown-document-id");
     expect(extractTextFromFile).toHaveBeenCalledWith(fileBuffer, "md");
-    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "document.md");
+    expect(completeDocument).toHaveBeenCalledWith(
+      response.body.documentId,
+      embeddedChunks,
+    );
+    expect(createDocument).toHaveBeenCalledWith("document.md", {
+      size: fileBuffer.length,
+      text: "# Project Overview\nMarkdown document content",
+    });
   });
 
   it("should index a DOCX file successfully", async () => {
@@ -1018,7 +1296,7 @@ describe("POST /api/documents/index", () => {
 
     vi.mocked(extractTextFromFile).mockResolvedValue("DOCX document content");
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
-    vi.mocked(saveDocument).mockReturnValue("docx-document-id");
+    vi.mocked(createDocument).mockReturnValue("docx-document-id");
 
     const response = await request(app)
       .post("/api/documents/index")
@@ -1043,7 +1321,14 @@ describe("POST /api/documents/index", () => {
         content: "DOCX document content",
       },
     ]);
-    expect(saveDocument).toHaveBeenCalledWith(embeddedChunks, "document.docx");
+    expect(completeDocument).toHaveBeenCalledWith(
+      response.body.documentId,
+      embeddedChunks,
+    );
+    expect(createDocument).toHaveBeenCalledWith("document.docx", {
+      size: fileBuffer.length,
+      text: "DOCX document content",
+    });
   });
 
   it("should return 400 when the uploaded file type is unsupported", async () => {
@@ -1062,11 +1347,12 @@ describe("POST /api/documents/index", () => {
     });
 
     expect(prepareChunks).not.toHaveBeenCalled();
-    expect(saveDocument).not.toHaveBeenCalled();
+    expect(createDocument).not.toHaveBeenCalled();
   });
 
   it("should return 500 when preparing chunks fails", async () => {
     vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document");
+    vi.mocked(createDocument).mockReturnValue("test-document-id");
     vi.mocked(prepareChunks).mockRejectedValue(
       new Error("Simulated embedding failure"),
     );
@@ -1085,7 +1371,31 @@ describe("POST /api/documents/index", () => {
       error: "Failed to index document",
     });
 
-    expect(saveDocument).not.toHaveBeenCalled();
+    expect(vi.mocked(setDocumentStatus).mock.calls).toEqual([
+      ["test-document-id", "processing"],
+      ["test-document-id", "failed"],
+    ]);
+    expect(completeDocument).not.toHaveBeenCalled();
+  });
+
+  it("should return 404 when the document is deleted during processing", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("Text");
+    vi.mocked(prepareChunks).mockResolvedValue([]);
+    vi.mocked(createDocument).mockReturnValue("test-document-id");
+    vi.mocked(completeDocument).mockReturnValue(false);
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .attach("file", Buffer.from("Text"), {
+        filename: "document.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Document not found",
+    });
   });
 
   it("should return 503 when the AI service quota is exceeded", async () => {
@@ -1110,7 +1420,7 @@ describe("POST /api/documents/index", () => {
       error: "AI service quota exceeded. Please try again later.",
     });
 
-    expect(saveDocument).not.toHaveBeenCalled();
+    expect(completeDocument).not.toHaveBeenCalled();
   });
 });
 
@@ -1576,7 +1886,7 @@ describe("Document text length limit", () => {
   it("should index text of exactly 100,000 characters", async () => {
     vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_000));
     vi.mocked(prepareChunks).mockResolvedValue([]);
-    vi.mocked(saveDocument).mockReturnValue("document-123");
+    vi.mocked(createDocument).mockReturnValue("document-123");
 
     const response = await request(app)
       .post("/api/documents/index")

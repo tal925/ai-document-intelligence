@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -26,7 +32,8 @@ describe("documentStore persistence", () => {
           "-e",
           `
             const store = await import(${JSON.stringify(storeModule)});
-            const id = store.saveDocument([
+            const id = store.createDocument("persistent.txt");
+            store.completeDocument(id, [
               {
                 index: 0,
                 content: "Persistent test document",
@@ -105,13 +112,7 @@ describe("documentStore persistence", () => {
           "-e",
           `
             const store = await import(${JSON.stringify(storeModule)});
-            const id = store.saveDocument([
-              {
-                index: 0,
-                content: "Document to delete",
-                embedding: [0.1, 0.2, 0.3]
-              }
-            ]);
+            const id = store.createDocument("delete.txt");
             const deleted = store.deleteDocument(id);
             console.log(JSON.stringify({ id, deleted }));
           `,
@@ -163,6 +164,137 @@ describe("documentStore persistence", () => {
         document: null,
         documents: [],
       });
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("should store file details and convert older documents", () => {
+    const temporaryDirectory = mkdtempSync(
+      join(tmpdir(), "document-store-migration-test-"),
+    );
+    const storageFile = join(temporaryDirectory, "documents.json");
+    const chunks = [{ index: 0, content: "Old content", embedding: [0.1] }];
+    const createdAt = "2026-01-01T00:00:00.000Z";
+
+    try {
+      writeFileSync(
+        storageFile,
+        JSON.stringify({
+          "chunks-only": chunks,
+          "without-details": {
+            id: "without-details",
+            fileName: "old.docx",
+            createdAt,
+            updatedAt: createdAt,
+            chunks,
+            history: [],
+          },
+        }),
+        "utf-8",
+      );
+
+      const storeModule = pathToFileURL(
+        resolve("server/src/services/documentStore.ts"),
+      ).href;
+
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+            const store = await import(${JSON.stringify(storeModule)});
+            const id = store.createDocument("new.txt", {
+              size: 8,
+              text: "New text"
+            });
+            console.log(id);
+          `,
+        ],
+        {
+          encoding: "utf-8",
+          env: {
+            ...process.env,
+            DOCUMENT_STORE_PATH: storageFile,
+          },
+        },
+      );
+
+      expect(result.status, result.stderr).toBe(0);
+
+      const stored = JSON.parse(readFileSync(storageFile, "utf-8"));
+
+      expect(stored["chunks-only"]).toMatchObject({
+        fileType: "unknown",
+        status: "completed",
+        size: null,
+        text: null,
+        chunks,
+      });
+      expect(stored["without-details"]).toEqual({
+        id: "without-details",
+        fileName: "old.docx",
+        fileType: "docx",
+        status: "completed",
+        size: null,
+        text: null,
+        createdAt,
+        updatedAt: createdAt,
+        chunks,
+        history: [],
+      });
+      expect(stored[result.stdout.trim()]).toMatchObject({
+        fileType: "txt",
+        status: "pending",
+        size: 8,
+        text: "New text",
+      });
+    } finally {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("should keep the existing documents when a write fails", () => {
+    const temporaryDirectory = mkdtempSync(
+      join(tmpdir(), "document-store-safe-write-test-"),
+    );
+    const storageFile = join(temporaryDirectory, "documents.json");
+
+    try {
+      writeFileSync(storageFile, "{}", "utf-8");
+      // A directory in place of the temporary file makes the write fail.
+      mkdirSync(`${storageFile}.tmp`);
+
+      const storeModule = pathToFileURL(
+        resolve("server/src/services/documentStore.ts"),
+      ).href;
+
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+            const store = await import(${JSON.stringify(storeModule)});
+            store.createDocument("new.txt");
+          `,
+        ],
+        {
+          encoding: "utf-8",
+          env: {
+            ...process.env,
+            DOCUMENT_STORE_PATH: storageFile,
+          },
+        },
+      );
+
+      expect(result.status).not.toBe(0);
+      expect(readFileSync(storageFile, "utf-8")).toBe("{}");
     } finally {
       rmSync(temporaryDirectory, { recursive: true, force: true });
     }
@@ -231,13 +363,7 @@ describe("documentStore persistence", () => {
           "-e",
           `
           const store = await import(${JSON.stringify(storeModule)});
-          store.saveDocument([
-            {
-              index: 0,
-              content: "Write failure test",
-              embedding: [0.1, 0.2, 0.3]
-            }
-          ]);
+          store.createDocument("write-failure.txt");
         `,
         ],
         {
