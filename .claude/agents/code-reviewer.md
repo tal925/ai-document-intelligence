@@ -34,7 +34,7 @@ Do not report personal style preferences or anything the linter already covers.
 
 Confirm each finding in the code: name the exact input or situation and the wrong result it causes. Drop findings you cannot support. If one is likely but unproven, say so.
 
-Run the relevant checks when they help: `npm test`, `npm --prefix client test`, `npm run typecheck:server`, `npm --prefix client run lint`. On Windows, run them from a path with an uppercase drive letter (`C:/`). Report failures with their real output.
+If the request says that checks already passed on this same code, do not run them again. Otherwise run only the checks for the side that changed (server or client), at the same time in one command: `npm test`, `npm --prefix client test`, `npm run typecheck:server`, `npm --prefix client run lint`. On Windows, run them from a path with an uppercase drive letter (`C:/`). Report failures with their real output.
 
 ## Report format
 
@@ -43,7 +43,9 @@ Write in simple Hebrew for a developer who is still learning. Start with one or 
 - **חומרה:** 🔴 חובה לתקן, 🟡 כדאי לתקן, or 🔵 הצעה
 - **איפה:** file and line
 - **הבעיה:** what goes wrong, and when
-- **הקוד עכשיו** and **הצעה לתיקון:** short code blocks
+- **הקוד עכשיו** and **הצעה לתיקון:** short code blocks, only for 🔴 and 🟡
 - **למה:** one sentence
+
+Write each 🔵 suggestion in one line, and list at most five of them.
 
 End with what you reviewed, which checks you ran and their results, and what you did not review. If you found nothing, say so plainly and do not invent findings.
