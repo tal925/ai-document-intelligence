@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import express from "express";
 import request from "supertest";
-import app from "./app.js";
+import app, { handleUnhandledError } from "./app.js";
 import { summarizeDocument, answerQuestion } from "./services/geminiService.js";
 import { extractTextFromPdf } from "./services/pdfService.js";
 import { chunkText } from "./services/chunkingService.js";
@@ -341,6 +342,67 @@ describe("POST /api/documents/summary", () => {
       .send({ content: "a".repeat(1_100_000) });
 
     expect(response.status).toBe(413);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Request body is too large",
+    });
+  });
+
+  it("should return 400 when the request has no body", async () => {
+    const response = await request(app).post("/api/documents/summary");
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Content is required",
+    });
+  });
+});
+
+describe("Central error handling", () => {
+  it("should return a JSON error without internal details for malformed JSON", async () => {
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .set("Content-Type", "application/json")
+      .send('{"content": ');
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Invalid JSON in request body",
+    });
+    expect(response.text).not.toMatch(/node_modules|<html|\bat /i);
+  });
+
+  it("should return a JSON error for a malformed URL", async () => {
+    const response = await request(app).get("/api/documents/%E0%A4%A/history");
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      success: false,
+      error: "Invalid request",
+    });
+  });
+
+  it("should hide the details of unexpected errors", async () => {
+    const consoleError = vi.spyOn(console, "error").mockReturnValue();
+    const testApp = express();
+
+    testApp.get("/fail", () => {
+      throw new Error("Secret failure in C:/private/path");
+    });
+    testApp.use(handleUnhandledError);
+
+    const response = await request(testApp).get("/fail");
+
+    expect(response.status).toBe(500);
+    expect(response.body).toEqual({
+      success: false,
+      code: "INTERNAL_ERROR",
+      error: "Internal server error",
+    });
+    expect(response.text).not.toContain("private");
+    consoleError.mockRestore();
   });
 });
 

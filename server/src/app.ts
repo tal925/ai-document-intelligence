@@ -60,6 +60,55 @@ const defaultAiServices: AiServices = {
   },
 };
 
+// Return a JSON response for errors that no route handled,
+// without exposing stack traces or internal paths.
+export function handleUnhandledError(
+  error: unknown,
+  _req: express.Request,
+  res: express.Response,
+  next: express.NextFunction,
+) {
+  // The response has already started, so let Express close the connection.
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  const { type, status } = (error ?? {}) as {
+    type?: unknown;
+    status?: unknown;
+  };
+
+  if (type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid JSON in request body",
+    });
+  }
+
+  if (type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      error: "Request body is too large",
+    });
+  }
+
+  // Other invalid requests, such as a malformed URL.
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    return res.status(status).json({
+      success: false,
+      error: "Invalid request",
+    });
+  }
+
+  console.error("Unhandled server error");
+
+  return res.status(500).json({
+    success: false,
+    code: "INTERNAL_ERROR",
+    error: "Internal server error",
+  });
+}
+
 export function createApp(aiServices: AiServices = defaultAiServices) {
   const app = express();
 
@@ -297,7 +346,7 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
 
   // Generate a summary for submitted text
   app.post("/api/documents/summary", async (req, res) => {
-    const { content } = req.body;
+    const { content } = req.body ?? {};
 
     if (typeof content !== "string" || content.trim() === "") {
       return res.status(400).json({
@@ -574,6 +623,9 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
       return sendAiError(res, error, "Failed to index document");
     }
   });
+
+  // Must be registered last to catch errors from all routes above.
+  app.use(handleUnhandledError);
 
   return app;
 }
