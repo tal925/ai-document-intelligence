@@ -10,3 +10,7 @@ tmp/
 docs/AI_Document_Intelligence_Specification_HE.backup.docx
 hebrew-test.txt
 multi-section-test.txt
+
+# Playwright output
+test-results/
+playwright-report/

@@ -507,6 +507,63 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an empty message when a document has no question history", async () => {
+    vi.mocked(documentApi.listDocuments).mockResolvedValue({
+      success: true,
+      documents: [
+        {
+          id: "saved-doc-123",
+          fileName: "company-policy.pdf",
+          createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
+        },
+      ],
+    });
+
+    vi.mocked(documentApi.getDocumentHistory).mockResolvedValue({
+      success: true,
+      history: [],
+    });
+
+    renderAppInEnglish();
+
+    fireEvent.click(await screen.findByText("company-policy.pdf"));
+
+    fireEvent.click(screen.getByRole("button", { name: /history/i }));
+
+    expect(
+      await screen.findByText(
+        "No questions have been asked about this document yet.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a loading message while question history is being fetched", async () => {
+    vi.mocked(documentApi.listDocuments).mockResolvedValue({
+      success: true,
+      documents: [
+        {
+          id: "saved-doc-123",
+          fileName: "company-policy.pdf",
+          createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
+        },
+      ],
+    });
+
+    vi.mocked(documentApi.getDocumentHistory).mockReturnValue(
+      new Promise(() => {}),
+    );
+
+    renderAppInEnglish();
+
+    fireEvent.click(await screen.findByText("company-policy.pdf"));
+
+    fireEvent.click(screen.getByRole("button", { name: /history/i }));
+
+    expect(screen.getByText("Loading question history...")).toBeInTheDocument();
+  });
+
   it("loads and displays question history when selecting a saved document", async () => {
     vi.mocked(documentApi.listDocuments).mockResolvedValue({
       success: true,
@@ -910,7 +967,9 @@ describe("App", () => {
       await screen.findByText("What is the vacation policy?"),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("employee-guide.pdf"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^employee-guide\.pdf/ }),
+    );
 
     expect(
       await screen.findByText("What is the remote work policy?"),
@@ -928,5 +987,101 @@ describe("App", () => {
       2,
       "saved-doc-456",
     );
+  });
+
+  it("ignores an outdated history response after switching documents", async () => {
+    vi.mocked(documentApi.listDocuments).mockResolvedValue({
+      success: true,
+      documents: [
+        {
+          id: "saved-doc-123",
+          fileName: "company-policy.pdf",
+          createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
+        },
+        {
+          id: "saved-doc-456",
+          fileName: "employee-guide.pdf",
+          createdAt: "2026-10-21T10:00:00.000Z",
+          updatedAt: "2026-10-21T10:00:00.000Z",
+        },
+      ],
+    });
+
+    let resolveFirstHistory!: (value: {
+      success: true;
+      history: {
+        id: string;
+        question: string;
+        answer: string;
+        sources: [];
+        createdAt: string;
+      }[];
+    }) => void;
+
+    vi.mocked(documentApi.getDocumentHistory)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstHistory = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        success: true,
+        history: [
+          {
+            id: "history-2",
+            question: "What is the remote work policy?",
+            answer: "Employees may work remotely.",
+            sources: [],
+            createdAt: "2026-10-21T11:00:00.000Z",
+          },
+        ],
+      });
+
+    renderAppInEnglish();
+
+    fireEvent.click(await screen.findByText("company-policy.pdf"));
+
+    await waitFor(() => {
+      expect(documentApi.getDocumentHistory).toHaveBeenCalledTimes(1);
+    });
+
+    const historyToggle = screen.getByRole("button", {
+      name: /question history/i,
+    });
+
+    fireEvent.click(historyToggle);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /^employee-guide\.pdf/ }),
+    );
+
+    expect(
+      await screen.findByText("What is the remote work policy?"),
+    ).toBeInTheDocument();
+
+    resolveFirstHistory({
+      success: true,
+      history: [
+        {
+          id: "history-1",
+          question: "What is the vacation policy?",
+          answer: "20 vacation days.",
+          sources: [],
+          createdAt: "2026-10-20T11:00:00.000Z",
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("What is the vacation policy?"),
+      ).not.toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText("What is the remote work policy?"),
+    ).toBeInTheDocument();
   });
 });

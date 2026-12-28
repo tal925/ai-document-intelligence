@@ -1,13 +1,8 @@
 ﻿import express from "express";
-import { summarizeDocument, answerQuestion } from "./services/geminiService.js";
+import type { AiServices } from "./services/aiServices.js";
 import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
 import { chunkText } from "./services/chunkingService.js";
-import {
-  prepareChunks,
-  semanticSearch,
-  semanticSearchPrepared,
-} from "./services/semanticSearchService.js";
 import {
   saveDocument,
   replaceDocument,
@@ -19,332 +14,457 @@ import {
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
 
-const app = express();
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
 const MAX_SUMMARY_CONTENT_LENGTH = 100_000;
 
-// Parse incoming JSON request bodies
-app.use(express.json({ limit: "1mb" }));
+// Load real AI services only when they are needed.
+const defaultAiServices: AiServices = {
+  summarizeDocument: async (content) =>
+    (await import("./services/geminiService.js")).summarizeDocument(content),
 
-// Configure document uploads in memory with a 5 MB size limit
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
-  defParamCharset: "utf8",
-});
+  answerQuestion: async (question, chunks) =>
+    (await import("./services/geminiService.js")).answerQuestion(
+      question,
+      chunks,
+    ),
 
-// Handle file upload errors before the route handler
-const handleDocumentUpload = (
-  req: express.Request,
-  res: express.Response,
-  next: express.NextFunction,
-) => {
-  upload.single("file")(req, res, (error) => {
-    if (error instanceof multer.MulterError) {
-      if (error.code === "LIMIT_FILE_SIZE") {
-        return res.status(413).json({
+  prepareChunks: async (chunks) =>
+    (await import("./services/semanticSearchService.js")).prepareChunks(chunks),
+
+  semanticSearch: async (query, chunks, topK) => {
+    const service = await import("./services/semanticSearchService.js");
+
+    return topK === undefined
+      ? service.semanticSearch(query, chunks)
+      : service.semanticSearch(query, chunks, topK);
+  },
+
+  semanticSearchPrepared: async (query, chunks, topK, minSimilarityScore) => {
+    const service = await import("./services/semanticSearchService.js");
+
+    if (topK === undefined) {
+      return service.semanticSearchPrepared(query, chunks);
+    }
+
+    if (minSimilarityScore === undefined) {
+      return service.semanticSearchPrepared(query, chunks, topK);
+    }
+
+    return service.semanticSearchPrepared(
+      query,
+      chunks,
+      topK,
+      minSimilarityScore,
+    );
+  },
+};
+
+export function createApp(aiServices: AiServices = defaultAiServices) {
+  const app = express();
+
+  // Parse incoming JSON request bodies
+  app.use(express.json({ limit: "1mb" }));
+
+  // Configure document uploads in memory with a 5 MB size limit
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    defParamCharset: "utf8",
+  });
+
+  // Handle file upload errors before the route handler
+  const handleDocumentUpload = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    upload.single("file")(req, res, (error) => {
+      if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+          return res.status(413).json({
+            success: false,
+            error: "File size must not exceed 5 MB",
+          });
+        }
+
+        return res.status(400).json({
           success: false,
-          error: "File size must not exceed 5 MB",
+          error: "File upload failed",
         });
       }
 
-      return res.status(400).json({
-        success: false,
-        error: "File upload failed",
-      });
+      if (error) {
+        return res.status(400).json({
+          success: false,
+          error: "File upload failed",
+        });
+      }
+
+      next();
+    });
+  };
+
+  // Identify the document type and extract its text.
+  async function extractDocumentText(
+    file: Express.Multer.File,
+  ): Promise<string> {
+    const extension = file.originalname.split(".").pop()?.toLowerCase();
+
+    if (extension === "pdf") {
+      if (file.mimetype !== "application/pdf") {
+        throw new Error("Unsupported file type");
+      }
+
+      return extractTextFromPdf(file.buffer);
     }
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        error: "File upload failed",
-      });
+    if (extension === "txt" || extension === "md") {
+      const allowedMimeTypes = [
+        "text/plain",
+        "text/markdown",
+        "application/octet-stream",
+      ];
+
+      if (!allowedMimeTypes.includes(file.mimetype)) {
+        throw new Error("Unsupported file type");
+      }
+
+      return extractTextFromFile(file.buffer, extension);
     }
 
-    next();
-  });
-};
+    if (extension === "docx") {
+      const allowedMimeTypes = [
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/octet-stream",
+      ];
 
-// Identify the document type and extract its text.
-async function extractDocumentText(file: Express.Multer.File): Promise<string> {
-  const extension = file.originalname.split(".").pop()?.toLowerCase();
+      if (!allowedMimeTypes.includes(file.mimetype)) {
+        throw new Error("Unsupported file type");
+      }
 
-  if (extension === "pdf") {
-    if (file.mimetype !== "application/pdf") {
-      throw new Error("Unsupported file type");
+      return extractTextFromFile(file.buffer, "docx");
     }
 
-    return extractTextFromPdf(file.buffer);
+    throw new Error("Unsupported file type");
   }
 
-  if (extension === "txt" || extension === "md") {
-    const allowedMimeTypes = [
-      "text/plain",
-      "text/markdown",
-      "application/octet-stream",
+  // Check whether an error should be returned as a client error.
+  function isDocumentInputError(error: unknown): boolean {
+    const inputErrors = [
+      "Unsupported file type",
+      "No extractable text found in file",
+      "Invalid PDF file",
+      "Invalid DOCX file",
+      "Invalid text file encoding",
     ];
 
-    if (!allowedMimeTypes.includes(file.mimetype)) {
-      throw new Error("Unsupported file type");
-    }
-
-    return extractTextFromFile(file.buffer, extension);
+    return error instanceof Error && inputErrors.includes(error.message);
   }
 
-  if (extension === "docx") {
-    const allowedMimeTypes = [
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/octet-stream",
-    ];
-
-    if (!allowedMimeTypes.includes(file.mimetype)) {
-      throw new Error("Unsupported file type");
-    }
-
-    return extractTextFromFile(file.buffer, "docx");
-  }
-
-  throw new Error("Unsupported file type");
-}
-
-// Check whether an error should be returned as a client error.
-function isDocumentInputError(error: unknown): boolean {
-  const inputErrors = [
-    "Unsupported file type",
-    "No extractable text found in file",
-    "Invalid PDF file",
-    "Invalid DOCX file",
-    "Invalid text file encoding",
-  ];
-
-  return error instanceof Error && inputErrors.includes(error.message);
-}
-
-// Check whether Gemini rejected a request because of quota or rate limits.
-function isAiQuotaError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "status" in error &&
-    error.status === 429
-  );
-}
-
-function isAiUnavailableError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-
-  if ("status" in error && (error.status === 503 || error.status === 504)) {
-    return true;
-  }
-
-  if ("name" in error && typeof error.name === "string") {
+  // Check whether Gemini rejected a request because of quota or rate limits.
+  function isAiQuotaError(error: unknown): boolean {
     return (
-      error.name === "ConnectionError" || error.name === "RequestTimeoutError"
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      error.status === 429
     );
   }
 
-  return false;
-}
+  function isAiUnavailableError(error: unknown): boolean {
+    if (typeof error !== "object" || error === null) {
+      return false;
+    }
 
-// Return a consistent response when the AI service is unavailable.
-function sendAiError(res: express.Response, error: unknown, message: string) {
-  if (isAiQuotaError(error)) {
-    return res.status(503).json({
-      success: false,
-      code: "AI_QUOTA_EXCEEDED",
-      error: "AI service quota exceeded. Please try again later.",
-    });
+    if ("status" in error && (error.status === 503 || error.status === 504)) {
+      return true;
+    }
+
+    if ("name" in error && typeof error.name === "string") {
+      return (
+        error.name === "ConnectionError" || error.name === "RequestTimeoutError"
+      );
+    }
+
+    return false;
   }
 
-  if (isAiUnavailableError(error)) {
-    return res.status(503).json({
-      success: false,
-      code: "AI_UNAVAILABLE",
-      error: "AI service is temporarily unavailable. Please try again later.",
-    });
-  }
-
-  console.error(message);
-
-  return res.status(500).json({
-    success: false,
-    code: "INTERNAL_ERROR",
-    error: message,
-  });
-}
-
-// Check that the server is running
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Server is running",
-  });
-});
-
-app.get("/api/documents", (_req, res) => {
-  try {
-    const documents = listDocuments();
-
-    return res.status(200).json({
-      success: true,
-      documents,
-    });
-  } catch (error) {
-    console.error("Failed to list documents");
-
-    return res.status(500).json({
-      success: false,
-      error: "Failed to list documents",
-    });
-  }
-});
-
-// Retrieve the question history of a previously indexed document
-app.get("/api/documents/:documentId/history", (req, res) => {
-  try {
-    const history = getDocumentHistory(req.params.documentId);
-
-    if (!history) {
-      return res.status(404).json({
+  // Return a consistent response when the AI service is unavailable.
+  function sendAiError(res: express.Response, error: unknown, message: string) {
+    if (isAiQuotaError(error)) {
+      return res.status(503).json({
         success: false,
-        error: "Document not found",
+        code: "AI_QUOTA_EXCEEDED",
+        error: "AI service quota exceeded. Please try again later.",
       });
     }
 
-    return res.status(200).json({
-      success: true,
-      history,
-    });
-  } catch (error) {
-    console.error("Failed to retrieve document history");
-
-    return res.status(500).json({
-      success: false,
-      error: "Failed to retrieve document history",
-    });
-  }
-});
-
-// Delete a previously indexed document
-app.delete("/api/documents/:documentId", (req, res) => {
-  try {
-    const deleted = deleteDocument(req.params.documentId);
-
-    if (!deleted) {
-      return res.status(404).json({
+    if (isAiUnavailableError(error)) {
+      return res.status(503).json({
         success: false,
-        error: "Document not found",
+        code: "AI_UNAVAILABLE",
+        error: "AI service is temporarily unavailable. Please try again later.",
       });
     }
 
-    return res.status(200).json({
-      success: true,
-      message: "Document deleted successfully",
-    });
-  } catch (error) {
-    console.error("Failed to delete document");
+    console.error(message);
 
     return res.status(500).json({
       success: false,
-      error: "Failed to delete document",
-    });
-  }
-});
-
-// Generate a summary for submitted text
-app.post("/api/documents/summary", async (req, res) => {
-  const { content } = req.body;
-
-  if (typeof content !== "string" || content.trim() === "") {
-    return res.status(400).json({
-      success: false,
-      error: "Content is required",
+      code: "INTERNAL_ERROR",
+      error: message,
     });
   }
 
-  if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
-    return res.status(413).json({
-      success: false,
-      error: "Summary text must not exceed 100,000 characters",
-    });
-  }
-
-  try {
-    const summary = await summarizeDocument(content);
-
-    return res.status(200).json({
+  // Check that the server is running
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({
       success: true,
-      summary,
+      message: "Server is running",
     });
-  } catch (error) {
-    return sendAiError(res, error, "Failed to summarize document");
-  }
-});
+  });
 
-// Upload a supported document and generate a summary
-app.post("/api/documents/upload", handleDocumentUpload, async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({
-      success: false,
-      error: "A document file is required",
-    });
-  }
+  app.get("/api/documents", (_req, res) => {
+    try {
+      const documents = listDocuments();
 
-  try {
-    const content = await extractDocumentText(req.file);
+      return res.status(200).json({
+        success: true,
+        documents,
+      });
+    } catch (error) {
+      console.error("Failed to list documents");
+
+      return res.status(500).json({
+        success: false,
+        error: "Failed to list documents",
+      });
+    }
+  });
+
+  // Retrieve the question history of a previously indexed document
+  app.get("/api/documents/:documentId/history", (req, res) => {
+    try {
+      const history = getDocumentHistory(req.params.documentId);
+
+      if (!history) {
+        return res.status(404).json({
+          success: false,
+          error: "Document not found",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        history,
+      });
+    } catch (error) {
+      console.error("Failed to retrieve document history");
+
+      return res.status(500).json({
+        success: false,
+        error: "Failed to retrieve document history",
+      });
+    }
+  });
+
+  // Delete a previously indexed document
+  app.delete("/api/documents/:documentId", (req, res) => {
+    try {
+      const deleted = deleteDocument(req.params.documentId);
+
+      if (!deleted) {
+        return res.status(404).json({
+          success: false,
+          error: "Document not found",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Document deleted successfully",
+      });
+    } catch (error) {
+      console.error("Failed to delete document");
+
+      return res.status(500).json({
+        success: false,
+        error: "Failed to delete document",
+      });
+    }
+  });
+
+  // Generate a summary for submitted text
+  app.post("/api/documents/summary", async (req, res) => {
+    const { content } = req.body;
+
+    if (typeof content !== "string" || content.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        error: "Content is required",
+      });
+    }
 
     if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
       return res.status(413).json({
         success: false,
-        error: "Document text must not exceed 100,000 characters",
+        error: "Summary text must not exceed 100,000 characters",
       });
     }
-    const chunks = chunkText(content);
-    const summary = await summarizeDocument(
-      chunks.map((chunk) => chunk.content).join("\n"),
-    );
 
-    return res.status(200).json({
-      success: true,
-      summary,
-    });
-  } catch (error) {
-    if (isDocumentInputError(error)) {
+    try {
+      const summary = await aiServices.summarizeDocument(content);
+
+      return res.status(200).json({
+        success: true,
+        summary,
+      });
+    } catch (error) {
+      return sendAiError(res, error, "Failed to summarize document");
+    }
+  });
+
+  // Upload a supported document and generate a summary
+  app.post("/api/documents/upload", handleDocumentUpload, async (req, res) => {
+    if (!req.file) {
       return res.status(400).json({
         success: false,
-        error: "Unsupported file type or empty document",
+        error: "A document file is required",
       });
     }
 
-    return sendAiError(res, error, "Failed to process document");
-  }
-});
+    try {
+      const content = await extractDocumentText(req.file);
 
-// Search an uploaded document or a previously indexed document
-app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
-  const query = req.body?.query;
-  const documentId = req.body?.documentId;
+      if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
+        return res.status(413).json({
+          success: false,
+          error: "Document text must not exceed 100,000 characters",
+        });
+      }
 
-  if (typeof query !== "string" || !query.trim()) {
-    return res.status(400).json({
-      success: false,
-      error: "Query is required",
-    });
-  }
+      const chunks = chunkText(content);
+      const summary = await aiServices.summarizeDocument(
+        chunks.map((chunk) => chunk.content).join("\n"),
+      );
 
-  if (query.length > MAX_SEARCH_QUERY_LENGTH) {
-    return res.status(413).json({
-      success: false,
-      error: "Search query must not exceed 2,000 characters",
-    });
-  }
+      return res.status(200).json({
+        success: true,
+        summary,
+      });
+    } catch (error) {
+      if (isDocumentInputError(error)) {
+        return res.status(400).json({
+          success: false,
+          error: "Unsupported file type or empty document",
+        });
+      }
 
-  try {
-    // Search a previously indexed document without uploading it again.
-    if (typeof documentId === "string" && documentId.trim()) {
+      return sendAiError(res, error, "Failed to process document");
+    }
+  });
+
+  // Search an uploaded document or a previously indexed document
+  app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
+    const query = req.body?.query;
+    const documentId = req.body?.documentId;
+
+    if (typeof query !== "string" || !query.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "Query is required",
+      });
+    }
+
+    if (query.length > MAX_SEARCH_QUERY_LENGTH) {
+      return res.status(413).json({
+        success: false,
+        error: "Search query must not exceed 2,000 characters",
+      });
+    }
+
+    try {
+      // Search a previously indexed document without uploading it again.
+      if (typeof documentId === "string" && documentId.trim()) {
+        const embeddedChunks = getDocument(documentId);
+
+        if (!embeddedChunks) {
+          return res.status(404).json({
+            success: false,
+            error: "Document not found",
+          });
+        }
+
+        const results = await aiServices.semanticSearchPrepared(
+          query,
+          embeddedChunks,
+        );
+
+        return res.status(200).json({
+          success: true,
+          query,
+          documentId,
+          results,
+        });
+      }
+
+      // Search a document uploaded with this request.
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          error: "A supported document file or documentId is required",
+        });
+      }
+
+      const content = await extractDocumentText(req.file);
+
+      const chunks = chunkText(content);
+      const results = await aiServices.semanticSearch(query, chunks);
+
+      return res.status(200).json({
+        success: true,
+        query,
+        results,
+      });
+    } catch (error) {
+      if (isDocumentInputError(error)) {
+        return res.status(400).json({
+          success: false,
+          error: "Unsupported file type or empty document",
+        });
+      }
+
+      return sendAiError(res, error, "Failed to search document");
+    }
+  });
+
+  // Ask a question about a previously indexed document using RAG
+  app.post("/api/documents/ask", async (req, res) => {
+    const { documentId, question } = req.body ?? {};
+
+    if (typeof question !== "string" || !question.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "Question is required",
+      });
+    }
+
+    if (question.length > MAX_QUESTION_LENGTH) {
+      return res.status(413).json({
+        success: false,
+        error: "Question must not exceed 2,000 characters",
+      });
+    }
+
+    if (typeof documentId !== "string" || !documentId.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: "Document ID is required",
+      });
+    }
+
+    try {
       const embeddedChunks = getDocument(documentId);
 
       if (!embeddedChunks) {
@@ -354,176 +474,111 @@ app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
         });
       }
 
-      const results = await semanticSearchPrepared(query, embeddedChunks);
+      console.log("[ask] Starting semantic search");
 
-      return res.status(200).json({
-        success: true,
-        query,
-        documentId,
-        results,
-      });
-    }
+      const results = await aiServices.semanticSearchPrepared(
+        question,
+        embeddedChunks,
+      );
 
-    // Search a document uploaded with this request.
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        error: "A supported document file or documentId is required",
-      });
-    }
+      console.log(
+        `[ask] Semantic search completed. Results: ${results.length}`,
+      );
 
-    const content = await extractDocumentText(req.file);
+      // Return a fallback answer when no relevant chunks are found.
+      if (results.length === 0) {
+        const answer = "אין מספיק מידע במסמך כדי לענות על השאלה.";
 
-    const chunks = chunkText(content);
-    const results = await semanticSearch(query, chunks);
+        addQuestionToHistory(documentId, question.trim(), answer, []);
 
-    return res.status(200).json({
-      success: true,
-      query,
-      results,
-    });
-  } catch (error) {
-    if (isDocumentInputError(error)) {
-      return res.status(400).json({
-        success: false,
-        error: "Unsupported file type or empty document",
-      });
-    }
+        return res.status(200).json({
+          success: true,
+          documentId,
+          question,
+          answer,
+          sources: [],
+        });
+      }
 
-    return sendAiError(res, error, "Failed to search document");
-  }
-});
+      console.log("[ask] Sending question to Gemini");
 
-// Ask a question about a previously indexed document using RAG
-app.post("/api/documents/ask", async (req, res) => {
-  const { documentId, question } = req.body ?? {};
+      const answer = await aiServices.answerQuestion(question, results);
 
-  if (typeof question !== "string" || !question.trim()) {
-    return res.status(400).json({
-      success: false,
-      error: "Question is required",
-    });
-  }
+      console.log("[ask] Gemini answer received");
 
-  if (question.length > MAX_QUESTION_LENGTH) {
-    return res.status(413).json({
-      success: false,
-      error: "Question must not exceed 2,000 characters",
-    });
-  }
-
-  if (typeof documentId !== "string" || !documentId.trim()) {
-    return res.status(400).json({
-      success: false,
-      error: "Document ID is required",
-    });
-  }
-
-  try {
-    const embeddedChunks = getDocument(documentId);
-
-    if (!embeddedChunks) {
-      return res.status(404).json({
-        success: false,
-        error: "Document not found",
-      });
-    }
-
-    console.log("[ask] Starting semantic search");
-
-    const results = await semanticSearchPrepared(question, embeddedChunks);
-
-    console.log(`[ask] Semantic search completed. Results: ${results.length}`);
-
-    // Return a fallback answer when no relevant chunks are found.
-    if (results.length === 0) {
-      const answer = "אין מספיק מידע במסמך כדי לענות על השאלה.";
-
-      addQuestionToHistory(documentId, question.trim(), answer, []);
+      addQuestionToHistory(documentId, question.trim(), answer, results);
 
       return res.status(200).json({
         success: true,
         documentId,
         question,
         answer,
-        sources: [],
+        sources: results,
+      });
+    } catch (error) {
+      return sendAiError(res, error, "Failed to answer question");
+    }
+  });
+
+  // Upload a supported document, prepare its embeddings, and store it.
+  app.post("/api/documents/index", handleDocumentUpload, async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        error: "A document file is required",
       });
     }
 
-    console.log("[ask] Sending question to Gemini");
+    try {
+      const content = await extractDocumentText(req.file);
 
-    const answer = await answerQuestion(question, results);
+      const chunks = chunkText(content);
+      const embeddedChunks = await aiServices.prepareChunks(chunks);
+      const replaceDocumentId = req.body?.replaceDocumentId;
 
-    console.log("[ask] Gemini answer received");
+      let documentId: string;
 
-    addQuestionToHistory(documentId, question.trim(), answer, results);
+      if (typeof replaceDocumentId === "string" && replaceDocumentId.trim()) {
+        const replaced = replaceDocument(
+          replaceDocumentId,
+          embeddedChunks,
+          req.file.originalname,
+        );
 
-    return res.status(200).json({
-      success: true,
-      documentId,
-      question,
-      answer,
-      sources: results,
-    });
-  } catch (error) {
-    return sendAiError(res, error, "Failed to answer question");
-  }
-});
+        if (!replaced) {
+          return res.status(404).json({
+            success: false,
+            error: "Document to replace was not found",
+          });
+        }
 
-// Upload a supported document, prepare its embeddings, and store it.
-app.post("/api/documents/index", handleDocumentUpload, async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({
-      success: false,
-      error: "A document file is required",
-    });
-  }
+        documentId = replaceDocumentId;
+      } else {
+        documentId = saveDocument(embeddedChunks, req.file.originalname);
+      }
 
-  try {
-    const content = await extractDocumentText(req.file);
-
-    const chunks = chunkText(content);
-    const embeddedChunks = await prepareChunks(chunks);
-    const replaceDocumentId = req.body?.replaceDocumentId;
-
-    let documentId: string;
-
-    if (typeof replaceDocumentId === "string" && replaceDocumentId.trim()) {
-      const replaced = replaceDocument(
-        replaceDocumentId,
-        embeddedChunks,
-        req.file.originalname,
-      );
-
-      if (!replaced) {
-        return res.status(404).json({
+      return res.status(201).json({
+        success: true,
+        documentId,
+        message: "Document indexed successfully",
+        chunksCount: embeddedChunks.length,
+      });
+    } catch (error) {
+      if (isDocumentInputError(error)) {
+        return res.status(400).json({
           success: false,
-          error: "Document to replace was not found",
+          error: "Unsupported file type or empty document",
         });
       }
 
-      documentId = replaceDocumentId;
-    } else {
-      documentId = saveDocument(embeddedChunks, req.file.originalname);
+      return sendAiError(res, error, "Failed to index document");
     }
+  });
 
-    return res.status(201).json({
-      success: true,
-      documentId,
-      message: "Document indexed successfully",
-      chunksCount: embeddedChunks.length,
-    });
-  } catch (error) {
-    if (isDocumentInputError(error)) {
-      return res.status(400).json({
-        success: false,
-        error: "Unsupported file type or empty document",
-      });
-    }
-
-    return sendAiError(res, error, "Failed to index document");
-  }
-});
+  return app;
+}
 
 // Export the app so it can be tested without starting a server
+const app = createApp();
+
 export default app;
