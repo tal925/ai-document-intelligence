@@ -11,6 +11,10 @@ docs/AI_Document_Intelligence_Specification_HE.backup.docx
 hebrew-test.txt
 multi-section-test.txt
 
+# Personal planning files
+docs/COMPLETION_PLAN.md
+docs/CHECKLIST.md
+
 # Playwright output
 test-results/
 playwright-report/

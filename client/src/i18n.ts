@@ -28,6 +28,10 @@ export const translations = {
     indexedMessage: "המסמך אונדקס בהצלחה ({count} מקטעים).",
     unsupportedFile: "יש לבחור קובץ PDF, TXT, Markdown או DOCX.",
     fileTooLarge: "הקובץ גדול מדי. הגודל המרבי הוא 5 MB.",
+    textTooLong: "המסמך ארוך מדי. האורך המרבי הוא 100,000 תווים.",
+    invalidFile: "לא ניתן לקרוא את הקובץ. ייתכן שהוא פגום או מוגן בסיסמה.",
+    noExtractableText:
+      "לא נמצא טקסט בקובץ. אם זה מסמך סרוק, יש להעלות גרסה שאפשר לסמן בה טקסט.",
     uploadFailed: "העלאת המסמך והאינדוקס שלו נכשלו.",
 
     duplicateTitle: "המסמך כבר קיים",
@@ -70,6 +74,7 @@ export const translations = {
     aiQuotaExceeded:
       "מכסת השימוש בשירות ה-AI הסתיימה כרגע. נסי שוב מאוחר יותר.",
     aiUnavailable: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד כמה דקות.",
+    rateLimited: "נשלחו יותר מדי בקשות. נסי שוב בעוד דקה.",
     unexpectedError: "אירעה תקלה. נסי שוב מאוחר יותר.",
     footer: "מופעל באמצעות Gemini · יצירת תשובות מבוססת אחזור (RAG)",
   },
@@ -101,6 +106,12 @@ export const translations = {
     indexedMessage: "Document indexed successfully ({count} chunks).",
     unsupportedFile: "Please select a PDF, TXT, Markdown, or DOCX file.",
     fileTooLarge: "The file is too large. Maximum file size is 5 MB.",
+    textTooLong:
+      "The document is too long. Maximum length is 100,000 characters.",
+    invalidFile:
+      "The file could not be read. It may be damaged or password-protected.",
+    noExtractableText:
+      "No text was found in the file. If it is a scanned document, upload a version with selectable text.",
     uploadFailed: "Failed to upload and index the document.",
 
     duplicateTitle: "Document already exists",
@@ -149,6 +160,7 @@ export const translations = {
       "The AI service usage quota has been reached. Please try again later.",
     aiUnavailable:
       "The AI service is temporarily unavailable. Please try again in a few minutes.",
+    rateLimited: "Too many requests. Please try again in a minute.",
     unexpectedError: "Something went wrong. Please try again later.",
     footer: "Powered by Gemini · Retrieval-Augmented Generation",
   },

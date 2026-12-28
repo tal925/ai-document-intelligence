@@ -1,4 +1,5 @@
 import { ai } from "./geminiClient.js";
+import { withRetry } from "./retryService.js";
 
 // Generate a vector representation of a text chunk.
 export async function generateEmbedding(text: string): Promise<number[]> {
@@ -7,10 +8,12 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     throw new Error("Text cannot be empty");
   }
 
-  const response = await ai.models.embedContent({
-    model: "gemini-embedding-2",
-    contents: text,
-  });
+  const response = await withRetry(() =>
+    ai.models.embedContent({
+      model: "gemini-embedding-2",
+      contents: text,
+    }),
+  );
 
   const values = response.embeddings?.[0]?.values;
 

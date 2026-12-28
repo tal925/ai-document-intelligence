@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
-import app, { handleUnhandledError } from "./app.js";
+import { createApp, handleUnhandledError } from "./app.js";
 import { summarizeDocument, answerQuestion } from "./services/geminiService.js";
 import { extractTextFromPdf } from "./services/pdfService.js";
 import { chunkText } from "./services/chunkingService.js";
@@ -57,6 +57,9 @@ vi.mock("./services/documentStore.js", () => ({
 vi.mock("./services/documentTextService.js", () => ({
   extractTextFromFile: vi.fn(),
 }));
+
+// Use a high rate limit because these tests share one app.
+const app = createApp(undefined, 1_000);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -261,6 +264,7 @@ describe("POST /api/documents/summary", () => {
     expect(response.status).toBe(413);
     expect(response.body).toEqual({
       success: false,
+      code: "TEXT_TOO_LONG",
       error: "Summary text must not exceed 100,000 characters",
     });
 
@@ -334,6 +338,20 @@ describe("POST /api/documents/summary", () => {
       code: "AI_UNAVAILABLE",
       error: "AI service is temporarily unavailable. Please try again later.",
     });
+  });
+
+  it.each([
+    ["a lost connection", new TypeError("fetch failed")],
+    ["a timeout", new DOMException("Aborted", "AbortError")],
+  ])("should return 503 after %s to the AI service", async (_name, error) => {
+    vi.mocked(summarizeDocument).mockRejectedValue(error);
+
+    const response = await request(app)
+      .post("/api/documents/summary")
+      .send({ content: "A valid document" });
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe("AI_UNAVAILABLE");
   });
 
   it("should return 413 when the JSON request body exceeds 1 MB", async () => {
@@ -430,6 +448,7 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(413);
     expect(response.body).toEqual({
       success: false,
+      code: "FILE_TOO_LARGE",
       error: "File size must not exceed 5 MB",
     });
   });
@@ -445,7 +464,8 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "UNSUPPORTED_FILE_TYPE",
+      error: "Unsupported file type",
     });
   });
 
@@ -462,7 +482,8 @@ describe("POST /api/documents/upload", () => {
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
         success: false,
-        error: "Unsupported file type or empty document",
+        code: "UNSUPPORTED_FILE_TYPE",
+        error: "Unsupported file type",
       });
 
       expect(extractTextFromPdf).not.toHaveBeenCalled();
@@ -528,6 +549,7 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(413);
     expect(response.body).toEqual({
       success: false,
+      code: "TEXT_TOO_LONG",
       error: "Document text must not exceed 100,000 characters",
     });
 
@@ -597,7 +619,8 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "NO_EXTRACTABLE_TEXT",
+      error: "No extractable text found in file",
     });
 
     expect(summarizeDocument).not.toHaveBeenCalled();
@@ -640,7 +663,8 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "INVALID_FILE",
+      error: "File is damaged or cannot be read",
     });
 
     expect(summarizeDocument).not.toHaveBeenCalled();
@@ -661,7 +685,8 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "INVALID_FILE",
+      error: "File is damaged or cannot be read",
     });
 
     expect(summarizeDocument).not.toHaveBeenCalled();
@@ -683,7 +708,8 @@ describe("POST /api/documents/upload", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "INVALID_FILE",
+      error: "File is damaged or cannot be read",
     });
 
     expect(summarizeDocument).not.toHaveBeenCalled();
@@ -1031,7 +1057,8 @@ describe("POST /api/documents/index", () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: "Unsupported file type or empty document",
+      code: "UNSUPPORTED_FILE_TYPE",
+      error: "Unsupported file type",
     });
 
     expect(prepareChunks).not.toHaveBeenCalled();
@@ -1470,4 +1497,120 @@ describe("POST /api/documents/ask", () => {
       error: "AI service is temporarily unavailable. Please try again later.",
     });
   });
+});
+
+describe("AI request rate limit", () => {
+  it.each([
+    "/api/documents/summary",
+    "/api/documents/upload",
+    "/api/documents/search",
+    "/api/documents/ask",
+    "/api/documents/index",
+    // Express ignores letter case in URLs, so the limit must too.
+    "/API/DOCUMENTS/ask",
+  ])("should block requests over the limit to %s", async (url) => {
+    const limitedApp = createApp(undefined, 1);
+
+    const allowed = await request(limitedApp).post(url);
+    const blocked = await request(limitedApp).post(url);
+
+    expect(allowed.status).toBe(400);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body).toEqual({
+      success: false,
+      code: "RATE_LIMITED",
+      error: "Too many requests. Please try again in a minute.",
+    });
+  });
+
+  it("should not limit listing documents", async () => {
+    vi.mocked(listDocuments).mockReturnValue([]);
+    const limitedApp = createApp(undefined, 1);
+
+    await request(limitedApp).post("/api/documents/ask");
+    await request(limitedApp).post("/api/documents/ask");
+    const response = await request(limitedApp).get("/api/documents");
+
+    expect(response.status).toBe(200);
+  });
+
+  it("should allow 30 requests per minute by default", async () => {
+    const defaultApp = createApp();
+    const statuses: number[] = [];
+
+    for (let i = 0; i < 31; i++) {
+      const response = await request(defaultApp).post("/api/documents/ask");
+      statuses.push(response.status);
+    }
+
+    expect(statuses.slice(0, 30).every((status) => status === 400)).toBe(true);
+    expect(statuses[30]).toBe(429);
+  });
+});
+
+describe("Document text length limit", () => {
+  it.each(["index", "search"])(
+    "should reject text over 100,000 characters in /%s before calling the AI service",
+    async (route) => {
+      vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_001));
+
+      const response = await request(app)
+        .post(`/api/documents/${route}`)
+        .field("query", "test")
+        .attach("file", Buffer.from("valid text"), {
+          filename: "document.txt",
+          contentType: "text/plain",
+        });
+
+      expect(response.status).toBe(413);
+      expect(response.body).toEqual({
+        success: false,
+        code: "TEXT_TOO_LONG",
+        error: "Document text must not exceed 100,000 characters",
+      });
+      expect(prepareChunks).not.toHaveBeenCalled();
+      expect(semanticSearch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("should index text of exactly 100,000 characters", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_000));
+    vi.mocked(prepareChunks).mockResolvedValue([]);
+    vi.mocked(saveDocument).mockReturnValue("document-123");
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .attach("file", Buffer.from("valid text"), {
+        filename: "document.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(201);
+  });
+});
+
+describe("Document input error codes", () => {
+  it.each(["index", "search"])(
+    "should return a specific code from /%s when a file has no text",
+    async (route) => {
+      vi.mocked(extractTextFromPdf).mockRejectedValue(
+        new Error("No extractable text found in file"),
+      );
+
+      const response = await request(app)
+        .post(`/api/documents/${route}`)
+        .field("query", "test")
+        .attach("file", Buffer.from("PDF"), {
+          filename: "scanned.pdf",
+          contentType: "application/pdf",
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        success: false,
+        code: "NO_EXTRACTABLE_TEXT",
+        error: "No extractable text found in file",
+      });
+    },
+  );
 });

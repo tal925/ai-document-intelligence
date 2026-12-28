@@ -268,6 +268,32 @@ describe("App", () => {
     );
   });
 
+  it.each([
+    ["UNSUPPORTED_FILE_TYPE", /please select a pdf, txt, markdown, or docx/i],
+    ["INVALID_FILE", /file could not be read/i],
+    ["NO_EXTRACTABLE_TEXT", /no text was found in the file/i],
+    ["FILE_TOO_LARGE", /file is too large/i],
+    ["TEXT_TOO_LONG", /document is too long/i],
+    ["RATE_LIMITED", /too many requests/i],
+    ["AI_UNAVAILABLE", /ai service is temporarily unavailable/i],
+    ["AI_QUOTA_EXCEEDED", /usage quota has been reached/i],
+  ])("shows a specific message for the %s error", async (code, message) => {
+    vi.mocked(documentApi.indexDocument).mockRejectedValue(
+      new documentApi.ApiError("Server error", 400, code),
+    );
+
+    renderAppInEnglish();
+    await screen.findByText(/no saved documents yet/i);
+
+    fireEvent.change(screen.getByLabelText(/choose a document/i), {
+      target: {
+        files: [new File(["%PDF"], "file.pdf", { type: "application/pdf" })],
+      },
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(message);
+  });
+
   it("shows an error when asking a question fails", async () => {
     vi.mocked(documentApi.indexDocument).mockResolvedValue({
       success: true,

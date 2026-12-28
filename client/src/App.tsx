@@ -48,18 +48,27 @@ function getSourceScore(source: DocumentSource): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
+const ERROR_MESSAGE_KEYS = new Map<string, TranslationKey>([
+  ["AI_QUOTA_EXCEEDED", "aiQuotaExceeded"],
+  ["AI_UNAVAILABLE", "aiUnavailable"],
+  ["RATE_LIMITED", "rateLimited"],
+  ["UNSUPPORTED_FILE_TYPE", "unsupportedFile"],
+  ["INVALID_FILE", "invalidFile"],
+  ["NO_EXTRACTABLE_TEXT", "noExtractableText"],
+  ["FILE_TOO_LARGE", "fileTooLarge"],
+  ["TEXT_TOO_LONG", "textTooLong"],
+]);
+
 function getFriendlyErrorMessage(
   error: unknown,
   language: Language,
   fallbackKey: TranslationKey,
 ): string {
-  if (error instanceof ApiError) {
-    if (error.code === "AI_QUOTA_EXCEEDED") {
-      return translate(language, "aiQuotaExceeded");
-    }
+  if (error instanceof ApiError && error.code) {
+    const messageKey = ERROR_MESSAGE_KEYS.get(error.code);
 
-    if (error.code === "AI_UNAVAILABLE") {
-      return translate(language, "aiUnavailable");
+    if (messageKey) {
+      return translate(language, messageKey);
     }
   }
 

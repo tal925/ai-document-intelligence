@@ -7,6 +7,7 @@ vi.mock("./embeddingService.js", () => ({
 import { generateEmbedding } from "./embeddingService.js";
 import {
   MIN_SIMILARITY_SCORE,
+  prepareChunks,
   semanticSearch,
   semanticSearchPrepared,
 } from "./semanticSearchService.js";
@@ -104,6 +105,62 @@ describe("semanticSearch", () => {
     await expect(semanticSearch("Question", chunks, 0)).rejects.toThrow(
       "topK must be a positive integer",
     );
+  });
+});
+
+describe("prepareChunks", () => {
+  const manyChunks: TextChunk[] = Array.from({ length: 20 }, (_, index) => ({
+    index,
+    content: String(index),
+  }));
+
+  beforeEach(() => {
+    mockGenerateEmbedding.mockReset();
+  });
+
+  it("should run at most 5 requests at once and keep the chunk order", async () => {
+    let active = 0;
+    let maxActive = 0;
+
+    mockGenerateEmbedding.mockImplementation(async (text: string) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      // Finish requests out of order.
+      await new Promise((resolve) =>
+        setTimeout(resolve, 5 - (Number(text) % 5)),
+      );
+      active--;
+      return [Number(text)];
+    });
+
+    const result = await prepareChunks(manyChunks);
+
+    expect(maxActive).toBe(5);
+    expect(result).toEqual(
+      manyChunks.map((chunk) => ({ ...chunk, embedding: [chunk.index] })),
+    );
+  });
+
+  it("should not start more requests after one fails", async () => {
+    const error = new Error("Gemini API failed");
+
+    mockGenerateEmbedding.mockImplementation(async (text: string) => {
+      if (text === "0") {
+        throw error;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return [1];
+    });
+
+    await expect(prepareChunks(manyChunks)).rejects.toBe(error);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(mockGenerateEmbedding).toHaveBeenCalledTimes(5);
+  });
+
+  it("should return an empty array when there are no chunks", async () => {
+    await expect(prepareChunks([])).resolves.toEqual([]);
   });
 });
 

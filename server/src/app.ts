@@ -1,4 +1,5 @@
 ﻿import express from "express";
+import { rateLimit } from "express-rate-limit";
 import type { AiServices } from "./services/aiServices.js";
 import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
@@ -13,10 +14,33 @@ import {
   getDocumentHistory,
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
+import { isConnectionError } from "./services/retryService.js";
 
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
-const MAX_SUMMARY_CONTENT_LENGTH = 100_000;
+const MAX_DOCUMENT_TEXT_LENGTH = 100_000;
+
+// Map file problems to the code and message returned to the client.
+const DOCUMENT_INPUT_ERRORS = new Map([
+  [
+    "Unsupported file type",
+    { code: "UNSUPPORTED_FILE_TYPE", error: "Unsupported file type" },
+  ],
+  [
+    "No extractable text found in file",
+    {
+      code: "NO_EXTRACTABLE_TEXT",
+      error: "No extractable text found in file",
+    },
+  ],
+  ...["Invalid PDF file", "Invalid DOCX file", "Invalid text file encoding"].map(
+    (message) =>
+      [
+        message,
+        { code: "INVALID_FILE", error: "File is damaged or cannot be read" },
+      ] as const,
+  ),
+]);
 
 // Load real AI services only when they are needed.
 const defaultAiServices: AiServices = {
@@ -109,8 +133,27 @@ export function handleUnhandledError(
   });
 }
 
-export function createApp(aiServices: AiServices = defaultAiServices) {
+export function createApp(
+  aiServices: AiServices = defaultAiServices,
+  aiRequestsPerMinute = 30,
+) {
   const app = express();
+
+  // Limit requests to the routes that call the AI service.
+  // All POST routes under /api/documents call it.
+  const aiRateLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: aiRequestsPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      code: "RATE_LIMITED",
+      error: "Too many requests. Please try again in a minute.",
+    },
+  });
+
+  app.post("/api/documents/*path", aiRateLimiter);
 
   // Parse incoming JSON request bodies
   app.use(express.json({ limit: "1mb" }));
@@ -133,6 +176,7 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
         if (error.code === "LIMIT_FILE_SIZE") {
           return res.status(413).json({
             success: false,
+            code: "FILE_TOO_LARGE",
             error: "File size must not exceed 5 MB",
           });
         }
@@ -198,17 +242,20 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
     throw new Error("Unsupported file type");
   }
 
-  // Check whether an error should be returned as a client error.
-  function isDocumentInputError(error: unknown): boolean {
-    const inputErrors = [
-      "Unsupported file type",
-      "No extractable text found in file",
-      "Invalid PDF file",
-      "Invalid DOCX file",
-      "Invalid text file encoding",
-    ];
+  // Return the client error for a file problem, or undefined for other errors.
+  function getDocumentInputError(error: unknown) {
+    return error instanceof Error
+      ? DOCUMENT_INPUT_ERRORS.get(error.message)
+      : undefined;
+  }
 
-    return error instanceof Error && inputErrors.includes(error.message);
+  // Return a consistent response when the document text is too long.
+  function sendTextTooLong(res: express.Response) {
+    return res.status(413).json({
+      success: false,
+      code: "TEXT_TOO_LONG",
+      error: "Document text must not exceed 100,000 characters",
+    });
   }
 
   // Check whether Gemini rejected a request because of quota or rate limits.
@@ -230,13 +277,7 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
       return true;
     }
 
-    if ("name" in error && typeof error.name === "string") {
-      return (
-        error.name === "ConnectionError" || error.name === "RequestTimeoutError"
-      );
-    }
-
-    return false;
+    return isConnectionError(error);
   }
 
   // Return a consistent response when the AI service is unavailable.
@@ -355,9 +396,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
       });
     }
 
-    if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
+    if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
       return res.status(413).json({
         success: false,
+        code: "TEXT_TOO_LONG",
         error: "Summary text must not exceed 100,000 characters",
       });
     }
@@ -386,11 +428,8 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
     try {
       const content = await extractDocumentText(req.file);
 
-      if (content.length > MAX_SUMMARY_CONTENT_LENGTH) {
-        return res.status(413).json({
-          success: false,
-          error: "Document text must not exceed 100,000 characters",
-        });
+      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+        return sendTextTooLong(res);
       }
 
       const chunks = chunkText(content);
@@ -403,11 +442,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
         summary,
       });
     } catch (error) {
-      if (isDocumentInputError(error)) {
-        return res.status(400).json({
-          success: false,
-          error: "Unsupported file type or empty document",
-        });
+      const inputError = getDocumentInputError(error);
+
+      if (inputError) {
+        return res.status(400).json({ success: false, ...inputError });
       }
 
       return sendAiError(res, error, "Failed to process document");
@@ -468,6 +506,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
 
       const content = await extractDocumentText(req.file);
 
+      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+        return sendTextTooLong(res);
+      }
+
       const chunks = chunkText(content);
       const results = await aiServices.semanticSearch(query, chunks);
 
@@ -477,11 +519,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
         results,
       });
     } catch (error) {
-      if (isDocumentInputError(error)) {
-        return res.status(400).json({
-          success: false,
-          error: "Unsupported file type or empty document",
-        });
+      const inputError = getDocumentInputError(error);
+
+      if (inputError) {
+        return res.status(400).json({ success: false, ...inputError });
       }
 
       return sendAiError(res, error, "Failed to search document");
@@ -581,6 +622,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
     try {
       const content = await extractDocumentText(req.file);
 
+      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+        return sendTextTooLong(res);
+      }
+
       const chunks = chunkText(content);
       const embeddedChunks = await aiServices.prepareChunks(chunks);
       const replaceDocumentId = req.body?.replaceDocumentId;
@@ -613,11 +658,10 @@ export function createApp(aiServices: AiServices = defaultAiServices) {
         chunksCount: embeddedChunks.length,
       });
     } catch (error) {
-      if (isDocumentInputError(error)) {
-        return res.status(400).json({
-          success: false,
-          error: "Unsupported file type or empty document",
-        });
+      const inputError = getDocumentInputError(error);
+
+      if (inputError) {
+        return res.status(400).json({ success: false, ...inputError });
       }
 
       return sendAiError(res, error, "Failed to index document");

@@ -11,16 +11,36 @@ export interface SearchResult extends TextChunk {
   score: number;
 }
 
+// Maximum number of embedding requests running at the same time.
+const MAX_PARALLEL_EMBEDDINGS = 5;
+
 // Calculate embeddings for document chunks so they can be reused.
 export async function prepareChunks(
   chunks: TextChunk[],
 ): Promise<EmbeddedChunk[]> {
-  return Promise.all(
-    chunks.map(async (chunk) => ({
-      ...chunk,
-      embedding: await generateEmbedding(chunk.content),
-    })),
-  );
+  const results: EmbeddedChunk[] = new Array(chunks.length);
+  let nextIndex = 0;
+  let failed = false;
+
+  // Each worker takes the next chunk until none are left or one fails.
+  async function worker(): Promise<void> {
+    while (!failed && nextIndex < chunks.length) {
+      const index = nextIndex++;
+      const chunk = chunks[index]!;
+
+      try {
+        const embedding = await generateEmbedding(chunk.content);
+        results[index] = { ...chunk, embedding };
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: MAX_PARALLEL_EMBEDDINGS }, worker));
+
+  return results;
 }
 
 // Minimum similarity score for a relevant search result.

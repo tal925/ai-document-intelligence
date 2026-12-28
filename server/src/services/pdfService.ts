@@ -18,12 +18,14 @@ export async function extractTextFromPdf(buffer: Buffer): Promise<string> {
   const parser = new PDFParse({ data: buffer });
 
   try {
-    const result = await parser.getText();
+    // Disable page markers such as "-- 1 of 1 --", which would otherwise
+    // be treated as document text.
+    const result = await parser.getText({ pageJoiner: "" });
     const text = result.text.trim();
 
     // Reject PDFs that contain no extractable text
     if (!text) {
-      throw new Error("No extractable text found in PDF");
+      throw new Error("No extractable text found in file");
     }
 
     return text;

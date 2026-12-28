@@ -69,7 +69,7 @@ describe("extractTextFromPdf", () => {
 
     await expect(
       extractTextFromPdf(Buffer.from("%PDF-1.7\nfake PDF")),
-    ).rejects.toThrow("No extractable text found in PDF");
+    ).rejects.toThrow("No extractable text found in file");
 
     expect(destroyMock).toHaveBeenCalledOnce();
   });
