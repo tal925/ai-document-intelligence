@@ -159,6 +159,57 @@ export async function askDocument(
   return (await response.json()) as AskDocumentResponse;
 }
 
+export interface SummarizeDocumentResponse {
+  success: boolean;
+  documentId: string;
+  summary: string;
+}
+
+export async function summarizeDocument(
+  documentId: string,
+): Promise<SummarizeDocumentResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/documents/${encodeURIComponent(documentId)}/summary`,
+    {
+      method: "POST",
+    },
+  );
+
+  if (!response.ok) {
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
+  }
+
+  return (await response.json()) as SummarizeDocumentResponse;
+}
+
+export interface SearchDocumentResponse {
+  success: boolean;
+  query: string;
+  documentId: string;
+  results: DocumentSource[];
+}
+
+export async function searchDocument(
+  documentId: string,
+  query: string,
+): Promise<SearchDocumentResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/documents/search`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ documentId, query }),
+  });
+
+  if (!response.ok) {
+    const error = await readError(response);
+    throw new ApiError(error.message, response.status, error.code);
+  }
+
+  return (await response.json()) as SearchDocumentResponse;
+}
+
 export async function getDocumentHistory(
   documentId: string,
 ): Promise<DocumentHistoryResponse> {

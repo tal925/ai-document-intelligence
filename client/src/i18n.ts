@@ -71,7 +71,28 @@ export const translations = {
       "התקבל מקור רלוונטי, אך הממשק עדיין אינו מזהה את שדה הטקסט שלו.",
     emptyAnswer: "התשובה תופיע כאן",
     emptyAnswerDescription: "העלי מסמך ושאלי שאלה כדי להתחיל.",
-    errorHeading: "אירעה שגיאה",
+
+    toolsSelectDocument: "יש לבחור מסמך כדי להתחיל.",
+    summaryTitle: "סיכום המסמך",
+    summaryDescription: "הנקודות המרכזיות בקצרה",
+    summarize: "יצירת סיכום",
+    summarizing: "מסכם...",
+    summaryLoading: "המערכת קוראת את המסמך ומכינה סיכום.",
+    summaryHint: "הסיכום ייווצר מתוכן המסמך שנבחר.",
+    summaryFailed: "יצירת הסיכום נכשלה.",
+    searchTitle: "חיפוש במסמך",
+    searchDescription: "מציאת קטעים לפי משמעות, ולא רק לפי מילים",
+    searchLabel: "מה לחפש?",
+    searchPlaceholder: "לדוגמה: תנאי ביטול",
+    search: "חיפוש",
+    searching: "מחפש...",
+    searchLoading: "המערכת מחפשת קטעים מתאימים.",
+    searchHint: "יוצגו הקטעים המתאימים ביותר, עם מידת הדמיון שלהם.",
+    searchNoResults: "לא נמצאו קטעים מתאימים. אפשר לנסות ניסוח אחר.",
+    searchResult: "קטע",
+    searchFailed: "החיפוש נכשל.",
+    documentDeleted: "המסמך נמחק.",
+    historyFailed: "טעינת היסטוריית השאלות נכשלה.",
     askFailed: "קבלת התשובה נכשלה.",
     deleteFailed: "מחיקת המסמך נכשלה.",
     loadFailed: "טעינת המסמכים השמורים נכשלה.",
@@ -80,7 +101,7 @@ export const translations = {
       "מכסת השימוש בשירות ה-AI הסתיימה כרגע. נסי שוב מאוחר יותר.",
     aiUnavailable: "שירות ה-AI אינו זמין כרגע. נסי שוב בעוד כמה דקות.",
     rateLimited: "נשלחו יותר מדי בקשות. נסי שוב בעוד דקה.",
-    unexpectedError: "אירעה תקלה. נסי שוב מאוחר יותר.",
+    selectedDocument: "נבחר מסמך שמור: {fileName}",
     footer: "מופעל באמצעות Gemini · יצירת תשובות מבוססת אחזור (RAG)",
   },
 
@@ -161,7 +182,28 @@ export const translations = {
     emptyAnswer: "Your answer will appear here",
     emptyAnswerDescription:
       "Upload a document and ask a question to get started.",
-    errorHeading: "Something went wrong",
+
+    toolsSelectDocument: "Select a document to get started.",
+    summaryTitle: "Document summary",
+    summaryDescription: "The main points in brief",
+    summarize: "Create summary",
+    summarizing: "Summarizing...",
+    summaryLoading: "The AI is reading the document and preparing a summary.",
+    summaryHint: "The summary is created from the selected document.",
+    summaryFailed: "Failed to create the summary.",
+    searchTitle: "Search the document",
+    searchDescription: "Find passages by meaning, not just by words",
+    searchLabel: "What are you looking for?",
+    searchPlaceholder: "For example: cancellation terms",
+    search: "Search",
+    searching: "Searching...",
+    searchLoading: "Looking for matching passages.",
+    searchHint: "The best matching passages are shown with their similarity.",
+    searchNoResults: "No matching passages were found. Try different wording.",
+    searchResult: "Passage",
+    searchFailed: "The search failed.",
+    documentDeleted: "The document was deleted.",
+    historyFailed: "Failed to load the question history.",
     askFailed: "Failed to get an answer.",
     deleteFailed: "Failed to delete the saved document.",
     loadFailed: "Failed to load saved documents.",
@@ -172,13 +214,29 @@ export const translations = {
     aiUnavailable:
       "The AI service is temporarily unavailable. Please try again in a few minutes.",
     rateLimited: "Too many requests. Please try again in a minute.",
-    unexpectedError: "Something went wrong. Please try again later.",
+    selectedDocument: "Selected saved document: {fileName}",
     footer: "Powered by Gemini · Retrieval-Augmented Generation",
   },
 } as const;
 
 export type TranslationKey = keyof typeof translations.en;
 
+// Translates a key to the current language and fills in its placeholders.
+export type Translate = (
+  key: TranslationKey,
+  values?: Record<string, string | number>,
+) => string;
+
 export function translate(language: Language, key: TranslationKey): string {
   return translations[language][key];
+}
+
+export function getLocale(language: Language): string {
+  return language === "he" ? "he-IL" : "en-US";
+}
+
+export function formatDate(value: string, language: Language): string {
+  return Number.isNaN(Date.parse(value))
+    ? translate(language, "dateUnavailable")
+    : new Date(value).toLocaleDateString(getLocale(language));
 }

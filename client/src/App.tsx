@@ -9,84 +9,30 @@ import {
 } from "./services/documentApi.js";
 import type {
   AskDocumentResponse,
-  DocumentSource,
   DocumentSummary,
   QuestionHistoryItem,
 } from "./services/documentApi.js";
-import { translate, type Language, type TranslationKey } from "./i18n.js";
+import { AnswerPanel } from "./components/AnswerPanel.js";
+import { AppHeader } from "./components/AppHeader.js";
+import { DocumentLibrary } from "./components/DocumentLibrary.js";
+import { DocumentUpload } from "./components/DocumentUpload.js";
+import { DuplicateDialog } from "./components/DuplicateDialog.js";
+import { QuestionHistory } from "./components/QuestionHistory.js";
+import { QuestionPanel } from "./components/QuestionPanel.js";
+import { SearchPanel } from "./components/SearchPanel.js";
+import { SummaryPanel } from "./components/SummaryPanel.js";
+import { getErrorMessageKey } from "./errorMessages.js";
+import {
+  translate,
+  type Language,
+  type Translate,
+  type TranslationKey,
+} from "./i18n.js";
 import "./App.css";
 
 const SUPPORTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const INITIAL_VISIBLE_DOCUMENTS = 3;
 const STATUS_REFRESH_INTERVAL = 3_000;
-
-const ACCEPTED_FILE_TYPES = [
-  ".pdf",
-  ".txt",
-  ".md",
-  ".docx",
-  "application/pdf",
-  "text/plain",
-  "text/markdown",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-].join(",");
-
-function getSourceText(source: DocumentSource): string {
-  for (const key of ["content", "text", "chunk", "snippet"]) {
-    const value = source[key];
-
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
-  }
-
-  return "";
-}
-
-function getSourceScore(source: DocumentSource): number | undefined {
-  const value = source.score ?? source.similarity;
-  return typeof value === "number" ? value : undefined;
-}
-
-const ERROR_MESSAGE_KEYS = new Map<string, TranslationKey>([
-  ["AI_QUOTA_EXCEEDED", "aiQuotaExceeded"],
-  ["AI_UNAVAILABLE", "aiUnavailable"],
-  ["RATE_LIMITED", "rateLimited"],
-  ["UNSUPPORTED_FILE_TYPE", "unsupportedFile"],
-  ["INVALID_FILE", "invalidFile"],
-  ["NO_EXTRACTABLE_TEXT", "noExtractableText"],
-  ["FILE_TOO_LARGE", "fileTooLarge"],
-  ["TEXT_TOO_LONG", "textTooLong"],
-  ["DOCUMENT_NOT_READY", "documentNotReady"],
-]);
-
-// Labels for documents that cannot be used yet.
-const STATUS_LABEL_KEYS = {
-  pending: "statusPending",
-  processing: "statusProcessing",
-  failed: "statusFailed",
-} as const;
-
-function getFriendlyErrorMessage(
-  error: unknown,
-  language: Language,
-  fallbackKey: TranslationKey,
-): string {
-  if (error instanceof ApiError && error.code) {
-    const messageKey = ERROR_MESSAGE_KEYS.get(error.code);
-
-    if (messageKey) {
-      return translate(language, messageKey);
-    }
-  }
-
-  if (error instanceof TypeError) {
-    return translate(language, "networkError");
-  }
-
-  return translate(language, fallbackKey);
-}
 
 function isSupportedFile(file: File): boolean {
   const fileName = file.name.toLowerCase();
@@ -96,19 +42,15 @@ function isSupportedFile(file: File): boolean {
 
 function App() {
   const [language, setLanguage] = useState<Language>("he");
-  const languageRef = useRef(language);
 
-  useEffect(() => {
-    languageRef.current = language;
-  }, [language]);
-
-  const t = useCallback(
-    (key: TranslationKey, values?: Record<string, string | number>): string => {
+  const t = useCallback<Translate>(
+    (key, values) => {
       let result = translate(language, key);
 
       if (values) {
         for (const [placeholder, value] of Object.entries(values)) {
-          result = result.replace(`{${placeholder}}`, String(value));
+          // A function keeps "$" characters in file names as they are.
+          result = result.replace(`{${placeholder}}`, () => String(value));
         }
       }
 
@@ -120,7 +62,7 @@ function App() {
   const [question, setQuestion] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [documentId, setDocumentId] = useState("");
-  const [indexedMessage, setIndexedMessage] = useState("");
+  const [selectedFileName, setSelectedFileName] = useState("");
   const [answerResult, setAnswerResult] = useState<AskDocumentResponse | null>(
     null,
   );
@@ -131,22 +73,24 @@ function App() {
   const [selectedHistoryItemId, setSelectedHistoryItemId] = useState("");
   const [uploading, setUploading] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [error, setError] = useState("");
+
+  // Each action has its own messages, shown next to it. Only translation keys
+  // are stored, so the messages follow the selected language.
+  const [uploadErrors, setUploadErrors] = useState<TranslationKey[]>([]);
+  const [indexedChunks, setIndexedChunks] = useState<number | null>(null);
+  const [askError, setAskError] = useState<TranslationKey | "">("");
+  const [historyError, setHistoryError] = useState<TranslationKey | "">("");
+  const [libraryError, setLibraryError] = useState<TranslationKey | "">("");
+  const [librarySuccess, setLibrarySuccess] = useState<TranslationKey | "">("");
 
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
-  const [showAllDocuments, setShowAllDocuments] = useState(false);
   const [loadingDocuments, setLoadingDocuments] = useState(true);
-  const [libraryError, setLibraryError] = useState("");
   const [deletingDocumentId, setDeletingDocumentId] = useState("");
   const [pendingDuplicate, setPendingDuplicate] = useState<{
     file: File;
     document: DocumentSummary;
   } | null>(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-
-  const visibleDocuments = showAllDocuments
-    ? documents
-    : documents.slice(0, INITIAL_VISIBLE_DOCUMENTS);
 
   const askingRef = useRef(false);
   const historyRequestRef = useRef(0);
@@ -158,9 +102,7 @@ function App() {
       const result = await listDocuments();
       setDocuments(result.documents);
     } catch (err) {
-      setLibraryError(
-        getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
-      );
+      setLibraryError(getErrorMessageKey(err, "loadFailed"));
     }
   }
 
@@ -168,6 +110,7 @@ function App() {
     const requestId = ++historyRequestRef.current;
 
     setLoadingHistory(true);
+    setHistoryError("");
     setQuestionHistory([]);
     setSelectedHistoryItemId("");
 
@@ -179,9 +122,7 @@ function App() {
       }
     } catch (err) {
       if (requestId === historyRequestRef.current) {
-        setError(
-          getFriendlyErrorMessage(err, languageRef.current, "unexpectedError"),
-        );
+        setHistoryError(getErrorMessageKey(err, "historyFailed"));
       }
     } finally {
       if (requestId === historyRequestRef.current) {
@@ -205,9 +146,7 @@ function App() {
         }
       } catch (err) {
         if (active) {
-          setLibraryError(
-            getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
-          );
+          setLibraryError(getErrorMessageKey(err, "loadFailed"));
         }
       } finally {
         if (active) {
@@ -239,9 +178,7 @@ function App() {
         if (active) setDocuments(result.documents);
       } catch (err) {
         if (active) {
-          setLibraryError(
-            getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
-          );
+          setLibraryError(getErrorMessageKey(err, "loadFailed"));
         }
       }
     }, STATUS_REFRESH_INTERVAL);
@@ -257,12 +194,11 @@ function App() {
     setSelectedFile(null);
     setQuestion("");
     setAnswerResult(null);
-    setError("");
-    setIndexedMessage(
-      language === "he"
-        ? `נבחר מסמך שמור: ${document.fileName}`
-        : `Selected saved document: ${document.fileName}`,
-    );
+    setUploadErrors([]);
+    setIndexedChunks(null);
+    setAskError("");
+    setLibrarySuccess("");
+    setSelectedFileName(document.fileName);
     void loadDocumentHistory(document.id);
   }
 
@@ -276,7 +212,8 @@ function App() {
     }
 
     setLibraryError("");
-    setError("");
+    setLibrarySuccess("");
+    setUploadErrors([]);
     setDeletingDocumentId(document.id);
 
     try {
@@ -295,26 +232,33 @@ function App() {
         setSelectedFile(null);
         setQuestion("");
         setAnswerResult(null);
-        setIndexedMessage("");
+        setSelectedFileName("");
+        setIndexedChunks(null);
+        setAskError("");
+        setHistoryError("");
       }
+
+      setLibrarySuccess("documentDeleted");
     } catch (err) {
-      setLibraryError(
-        getFriendlyErrorMessage(err, languageRef.current, "deleteFailed"),
-      );
+      setLibraryError(getErrorMessageKey(err, "deleteFailed"));
     } finally {
       setDeletingDocumentId("");
     }
   }
 
   async function uploadFile(file: File, documentToReplace?: DocumentSummary) {
-    setError("");
+    setUploadErrors([]);
+    setIndexedChunks(null);
+    setAskError("");
+    setHistoryError("");
+    setLibrarySuccess("");
     historyRequestRef.current++;
     setQuestionHistory([]);
     setSelectedHistoryItemId("");
     setLoadingHistory(false);
     setAnswerResult(null);
     setDocumentId("");
-    setIndexedMessage("");
+    setSelectedFileName("");
     setSelectedFile(file);
     setUploading(true);
 
@@ -323,13 +267,9 @@ function App() {
 
       setDocumentId(result.documentId);
       await loadDocumentHistory(result.documentId);
-      setIndexedMessage(t("indexedMessage", { count: result.chunksCount }));
+      setIndexedChunks(result.chunksCount);
     } catch (err) {
-      let message = getFriendlyErrorMessage(
-        err,
-        languageRef.current,
-        "uploadFailed",
-      );
+      const errors = [getErrorMessageKey(err, "uploadFailed")];
 
       // Return to the previous version only when the server confirmed the
       // failure. A network error, or a 502 from the development proxy, does not
@@ -343,10 +283,10 @@ function App() {
         setSelectedFile(null);
         setDocumentId(documentToReplace.id);
         await loadDocumentHistory(documentToReplace.id);
-        message += ` ${translate(languageRef.current, "previousVersionKept")}`;
+        errors.push("previousVersionKept");
       }
 
-      setError(message);
+      setUploadErrors(errors);
     } finally {
       // A failed document is also saved, so refresh the list in both cases.
       await refreshDocuments();
@@ -357,15 +297,16 @@ function App() {
   async function handleFileChange(file: File | undefined) {
     if (!file) return;
 
-    setError("");
+    setUploadErrors([]);
+    setIndexedChunks(null);
 
     if (!isSupportedFile(file)) {
-      setError(t("unsupportedFile"));
+      setUploadErrors(["unsupportedFile"]);
       return;
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setError(t("fileTooLarge"));
+      setUploadErrors(["fileTooLarge"]);
       return;
     }
 
@@ -416,7 +357,7 @@ function App() {
     }
 
     askingRef.current = true;
-    setError("");
+    setAskError("");
     setAnswerResult(null);
     setAsking(true);
 
@@ -425,7 +366,7 @@ function App() {
       setAnswerResult(result);
       await loadDocumentHistory(documentId);
     } catch (err) {
-      setError(getFriendlyErrorMessage(err, languageRef.current, "askFailed"));
+      setAskError(getErrorMessageKey(err, "askFailed"));
     } finally {
       askingRef.current = false;
       setAsking(false);
@@ -452,34 +393,13 @@ function App() {
       lang={language}
       dir={language === "he" ? "rtl" : "ltr"}
     >
-      <header className="topbar">
-        <a className="brand" href="/">
-          <span className="brand-icon" aria-hidden="true">
-            D
-          </span>
-          <span>{t("brand")}</span>
-        </a>
-
-        <div className="header-actions">
-          <span className="status">
-            <span className="status-dot" aria-hidden="true" />
-            {t("status")}
-          </span>
-
-          <button
-            className="language-button"
-            type="button"
-            onClick={() =>
-              setLanguage((current) => (current === "he" ? "en" : "he"))
-            }
-            aria-label={
-              language === "he" ? "Switch to English" : "החלפה לעברית"
-            }
-          >
-            {t("language")}
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        t={t}
+        language={language}
+        onToggleLanguage={() =>
+          setLanguage((current) => (current === "he" ? "en" : "he"))
+        }
+      />
 
       <main className="main-content">
         <section className="intro">
@@ -494,13 +414,6 @@ function App() {
           <p className="subtitle">{t("subtitle")}</p>
         </section>
 
-        {error && (
-          <div className="error-message" role="alert">
-            <strong>{t("errorHeading")}</strong>
-            <p>{error}</p>
-          </div>
-        )}
-
         <section className="workspace">
           {/* Documents */}
           <div className="panel documents-panel">
@@ -512,362 +425,97 @@ function App() {
               </div>
             </div>
 
-            {loadingDocuments ? (
-              <p className="hint">{t("loadingDocuments")}</p>
-            ) : documents.length > 0 ? (
-              <>
-                <div className="document-list">
-                  {visibleDocuments.map((document) => (
-                    <div className="document-item-wrapper" key={document.id}>
-                      <button
-                        className={`document-item ${
-                          documentId === document.id ? "selected" : ""
-                        }`}
-                        type="button"
-                        disabled={
-                          document.status !== "completed" ||
-                          uploading ||
-                          asking ||
-                          Boolean(deletingDocumentId)
-                        }
-                        aria-pressed={documentId === document.id}
-                        onClick={() => handleSelectDocument(document)}
-                      >
-                        <span className="document-name">
-                          {document.fileName}
-                        </span>
+            <DocumentLibrary
+              t={t}
+              language={language}
+              documents={documents}
+              loading={loadingDocuments}
+              error={libraryError && t(libraryError)}
+              successMessage={librarySuccess && t(librarySuccess)}
+              selectedDocumentId={documentId}
+              deletingDocumentId={deletingDocumentId}
+              disabled={uploading || asking || Boolean(deletingDocumentId)}
+              onSelect={handleSelectDocument}
+              onDelete={(document) => void handleDeleteDocument(document)}
+              onRetry={() => void refreshDocuments()}
+            />
 
-                        {document.status !== "completed" && (
-                          <span
-                            className={`document-status ${document.status}`}
-                          >
-                            {t(STATUS_LABEL_KEYS[document.status])}
-                          </span>
-                        )}
+            <DocumentUpload
+              t={t}
+              selectedFile={selectedFile}
+              uploading={uploading}
+              disabled={uploading || asking}
+              message={
+                selectedFileName &&
+                t("selectedDocument", { fileName: selectedFileName })
+              }
+              error={uploadErrors.map((key) => t(key)).join(" ")}
+              successMessage={
+                indexedChunks === null
+                  ? ""
+                  : t("indexedMessage", { count: indexedChunks })
+              }
+              onFileChange={(file) => void handleFileChange(file)}
+            />
 
-                        <span className="document-date">
-                          {Number.isNaN(Date.parse(document.updatedAt))
-                            ? t("dateUnavailable")
-                            : new Date(document.updatedAt).toLocaleDateString(
-                                language === "he" ? "he-IL" : "en-US",
-                              )}
-                        </span>
-                      </button>
-
-                      <button
-                        className="delete-document-button"
-                        type="button"
-                        aria-label={`${t("delete")} ${document.fileName}`}
-                        title={t("delete")}
-                        disabled={
-                          uploading || asking || Boolean(deletingDocumentId)
-                        }
-                        onClick={() => void handleDeleteDocument(document)}
-                      >
-                        {deletingDocumentId === document.id ? (
-                          <span className="delete-loading">...</span>
-                        ) : (
-                          <svg
-                            viewBox="0 0 24 24"
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 6h18" />
-                            <path d="M8 6V4h8v2" />
-                            <path d="m19 6-1 14H6L5 6" />
-                            <path d="M10 11v5M14 11v5" />
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {documents.length > INITIAL_VISIBLE_DOCUMENTS && (
-                  <button
-                    className="library-toggle-button"
-                    type="button"
-                    aria-expanded={showAllDocuments}
-                    onClick={() => setShowAllDocuments((current) => !current)}
-                  >
-                    {showAllDocuments
-                      ? language === "he"
-                        ? "הצג פחות"
-                        : "Show less"
-                      : language === "he"
-                        ? `הצג את כל ${documents.length} המסמכים`
-                        : `Show all ${documents.length} documents`}
-
-                    <span aria-hidden="true">
-                      {showAllDocuments ? "↑" : "↓"}
-                    </span>
-                  </button>
-                )}
-              </>
-            ) : (
-              <p className="hint">{t("noDocuments")}</p>
-            )}
-
-            {libraryError && (
-              <p className="library-error" role="status">
-                {libraryError}{" "}
-                <button type="button" onClick={() => void refreshDocuments()}>
-                  {t("retry")}
-                </button>
-              </p>
-            )}
-
-            <div className="upload-section">
-              <div className="upload-section-heading">
-                <span className="upload-small-icon" aria-hidden="true">
-                  ↑
-                </span>
-                <strong>{t("uploadTitle")}</strong>
-              </div>
-
-              <label className="upload-area">
-                <strong>
-                  {selectedFile ? selectedFile.name : t("chooseDocument")}
-                </strong>
-
-                <span>{t("supportedFiles")}</span>
-
-                <input
-                  type="file"
-                  accept={ACCEPTED_FILE_TYPES}
-                  disabled={uploading || asking}
-                  onChange={(event) => {
-                    void handleFileChange(event.target.files?.[0]);
-                    event.currentTarget.value = "";
-                  }}
-                />
-              </label>
-
-              <p className="hint upload-hint">
-                {uploading ? t("uploading") : indexedMessage || t("uploadHint")}
-              </p>
-            </div>
             {pendingDuplicate && (
-              <div className="duplicate-modal-overlay">
-                <div
-                  className="duplicate-modal"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="duplicate-title"
-                >
-                  <h3 id="duplicate-title">{t("duplicateTitle")}</h3>
-
-                  <p>
-                    {t("duplicateDescription", {
-                      fileName: pendingDuplicate.file.name,
-                      updatedAt: Number.isNaN(
-                        Date.parse(pendingDuplicate.document.updatedAt),
-                      )
-                        ? t("dateUnavailable")
-                        : new Date(
-                            pendingDuplicate.document.updatedAt,
-                          ).toLocaleDateString(
-                            language === "he" ? "he-IL" : "en-US",
-                          ),
-                    })}
-                  </p>
-
-                  <div className="duplicate-modal-actions">
-                    <button
-                      type="button"
-                      onClick={() => void handleReplaceDocument()}
-                    >
-                      {t("replaceDocument")}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveAsNew()}
-                    >
-                      {t("saveAsNew")}
-                    </button>
-
-                    <button type="button" onClick={handleCancelUpload}>
-                      {t("cancelUpload")}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <DuplicateDialog
+                t={t}
+                language={language}
+                file={pendingDuplicate.file}
+                document={pendingDuplicate.document}
+                onReplace={() => void handleReplaceDocument()}
+                onSaveAsNew={() => void handleSaveAsNew()}
+                onCancel={handleCancelUpload}
+              />
             )}
           </div>
 
           {/* Questions */}
-          <div className="panel question-panel">
-            <div className="panel-heading">
-              <span className="step-number">02</span>
-              <div>
-                <h2>{t("questionTitle")}</h2>
-                <p>{t("questionDescription")}</p>
-              </div>
-            </div>
-
-            <label className="question-label" htmlFor="question">
-              {t("yourQuestion")}
-            </label>
-
-            <textarea
-              id="question"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder={t("questionPlaceholder")}
-              rows={5}
-              disabled={!documentId || asking}
-            />
-
-            <button
-              className="ask-button"
-              type="button"
-              disabled={!documentId || !question.trim() || asking}
-              onClick={() => void handleAsk()}
-            >
-              {asking ? t("asking") : t("ask")}
-              {!asking && <span aria-hidden="true">↗</span>}
-            </button>
-
-            <p className="hint">
-              {!documentId ? t("selectDocumentHint") : t("answerHint")}
-            </p>
-          </div>
+          <QuestionPanel
+            t={t}
+            question={question}
+            hasDocument={Boolean(documentId)}
+            asking={asking}
+            error={askError && t(askError)}
+            onQuestionChange={setQuestion}
+            onAsk={() => void handleAsk()}
+          />
 
           {/* Answers */}
-          <section className="answer-panel">
-            <div className="answer-heading">
-              <span className="answer-icon" aria-hidden="true">
-                ✦
-              </span>
-
-              <div>
-                <h2>{t("answerHeading")}</h2>
-                <p>{t("answerDescription")}</p>
-              </div>
-            </div>
-
+          <AnswerPanel t={t} asking={asking} result={answerResult}>
             {documentId && (
-              <div className="question-history">
-                <button
-                  type="button"
-                  className="history-toggle"
-                  onClick={() => setIsHistoryOpen((open) => !open)}
-                  aria-expanded={isHistoryOpen}
-                  aria-controls="question-history-list"
-                >
-                  <span>{t("historyTitle")}</span>
-
-                  <span className="history-toggle-details">
-                    {questionHistory.length > 0 && (
-                      <span className="history-count">
-                        {questionHistory.length}
-                      </span>
-                    )}
-                    <span className="history-arrow">
-                      {isHistoryOpen ? "▲" : "▼"}
-                    </span>
-                  </span>
-                </button>
-
-                {isHistoryOpen && (
-                  <div id="question-history-list">
-                    {loadingHistory ? (
-                      <p className="hint">{t("historyLoading")}</p>
-                    ) : questionHistory.length === 0 ? (
-                      <p className="hint">{t("historyEmpty")}</p>
-                    ) : (
-                      <>
-                        <p className="hint">{t("historySelectHint")}</p>
-
-                        <div className="history-list">
-                          {questionHistory.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              className={`history-item ${
-                                selectedHistoryItemId === item.id
-                                  ? "selected"
-                                  : ""
-                              }`}
-                              aria-pressed={selectedHistoryItemId === item.id}
-                              onClick={() => handleSelectHistoryItem(item)}
-                            >
-                              <span>{item.question}</span>
-                              <time dateTime={item.createdAt}>
-                                {new Date(item.createdAt).toLocaleString(
-                                  language === "he" ? "he-IL" : "en-US",
-                                )}
-                              </time>
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+              <QuestionHistory
+                t={t}
+                language={language}
+                items={questionHistory}
+                loading={loadingHistory}
+                error={historyError && t(historyError)}
+                isOpen={isHistoryOpen}
+                selectedItemId={selectedHistoryItemId}
+                onToggle={() => setIsHistoryOpen((open) => !open)}
+                onSelect={handleSelectHistoryItem}
+              />
             )}
-
-            {asking ? (
-              <div className="empty-state" role="status">
-                <strong>{t("findingAnswer")}</strong>
-                <p>{t("findingAnswerDescription")}</p>
-              </div>
-            ) : answerResult ? (
-              <div className="answer-content">
-                <h3>{t("answer")}</h3>
-                <p className="answer-text">{answerResult.answer}</p>
-
-                <h3>{t("sources")}</h3>
-
-                {answerResult.sources.length > 0 ? (
-                  <div className="sources-list">
-                    {answerResult.sources.map((source, index) => {
-                      const sourceText = getSourceText(source);
-                      const score = getSourceScore(source);
-
-                      return (
-                        <article className="source-item" key={index}>
-                          <div className="source-title">
-                            <strong>
-                              {t("source")} {index + 1}
-                            </strong>
-
-                            {score !== undefined && (
-                              <span>
-                                {t("similarity")}: {(score * 100).toFixed(1)}%
-                              </span>
-                            )}
-                          </div>
-
-                          <p>{sourceText || t("unknownSource")}</p>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="hint">{t("noSources")}</p>
-                )}
-              </div>
-            ) : (
-              <div className="empty-state">
-                <div className="empty-icon" aria-hidden="true">
-                  ◇
-                </div>
-
-                <strong>{t("emptyAnswer")}</strong>
-                <p>{t("emptyAnswerDescription")}</p>
-              </div>
-            )}
-          </section>
+          </AnswerPanel>
         </section>
+
+        {/* The keys clear both panels when another document is selected. */}
+        <div className="workspace tools-workspace">
+          <SummaryPanel
+            key={`summary-${documentId}`}
+            t={t}
+            language={language}
+            documentId={documentId}
+          />
+
+          <SearchPanel
+            key={`search-${documentId}`}
+            t={t}
+            language={language}
+            documentId={documentId}
+          />
+        </div>
 
         <footer>
           <span>{t("brand")}</span>

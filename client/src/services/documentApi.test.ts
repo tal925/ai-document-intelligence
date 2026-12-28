@@ -4,6 +4,8 @@ import {
   deleteDocument,
   indexDocument,
   listDocuments,
+  searchDocument,
+  summarizeDocument,
 } from "./documentApi.js";
 
 describe("documentApi", () => {
@@ -192,6 +194,96 @@ describe("documentApi", () => {
       await expect(askDocument("doc-123", "Question")).rejects.toThrow(
         "An unexpected error occurred. Please try again later.",
       );
+    });
+  });
+
+  describe("summarizeDocument", () => {
+    it("should request a summary by document ID", async () => {
+      const responseData = {
+        success: true,
+        documentId: "doc/123",
+        summary: "Short summary",
+      };
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json(responseData));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await summarizeDocument("doc/123");
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/documents/doc%2F123/summary",
+        { method: "POST" },
+      );
+      expect(result).toEqual(responseData);
+    });
+
+    it("should throw the server error with its status and code", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          Response.json(
+            {
+              success: false,
+              code: "AI_UNAVAILABLE",
+              error: "AI service is temporarily unavailable",
+            },
+            { status: 503 },
+          ),
+        ),
+      );
+
+      await expect(summarizeDocument("doc-123")).rejects.toMatchObject({
+        message: "AI service is temporarily unavailable",
+        status: 503,
+        code: "AI_UNAVAILABLE",
+      });
+    });
+  });
+
+  describe("searchDocument", () => {
+    it("should send the query and return the results", async () => {
+      const responseData = {
+        success: true,
+        query: "remote work",
+        documentId: "doc-123",
+        results: [{ index: 0, content: "Two days a week.", score: 0.9 }],
+      };
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json(responseData));
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await searchDocument("doc-123", "remote work");
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/documents/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId: "doc-123", query: "remote work" }),
+      });
+      expect(result).toEqual(responseData);
+    });
+
+    it("should throw the server error with its status and code", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          Response.json(
+            {
+              success: false,
+              code: "DOCUMENT_NOT_READY",
+              error: "Document is not ready to use",
+            },
+            { status: 409 },
+          ),
+        ),
+      );
+
+      await expect(searchDocument("doc-123", "test")).rejects.toMatchObject({
+        message: "Document is not ready to use",
+        status: 409,
+        code: "DOCUMENT_NOT_READY",
+      });
     });
   });
 

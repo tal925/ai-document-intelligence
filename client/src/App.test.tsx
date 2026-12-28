@@ -29,6 +29,8 @@ vi.mock("./services/documentApi.js", () => ({
   getDocumentHistory: vi.fn(),
   indexDocument: vi.fn(),
   listDocuments: vi.fn(),
+  searchDocument: vi.fn(),
+  summarizeDocument: vi.fn(),
 }));
 
 function renderAppInEnglish() {
@@ -47,6 +49,11 @@ describe("App", () => {
     });
 
     vi.mocked(documentApi.deleteDocument).mockResolvedValue(undefined);
+
+    vi.mocked(documentApi.getDocumentHistory).mockResolvedValue({
+      success: true,
+      history: [],
+    });
 
     vi.spyOn(window, "confirm").mockReturnValue(true);
   });
@@ -385,9 +392,11 @@ describe("App", () => {
       screen.getByRole("button", { name: "Finding an answer..." }),
     ).toBeDisabled();
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "The AI is searching your document and preparing a response.",
-    );
+    expect(
+      screen.getByText(
+        "The AI is searching your document and preparing a response.",
+      ),
+    ).toBeInTheDocument();
 
     expect(fileInput).toBeDisabled();
 
@@ -566,6 +575,205 @@ describe("App", () => {
       ).toBeEnabled();
     },
   );
+
+  describe("summary and search", () => {
+    const dates = {
+      createdAt: "2026-10-20T10:00:00.000Z",
+      updatedAt: "2026-10-20T10:00:00.000Z",
+    };
+
+    async function openDocument() {
+      vi.mocked(documentApi.listDocuments).mockResolvedValue({
+        success: true,
+        documents: [
+          { id: "doc-1", fileName: "first.pdf", status: "completed", ...dates },
+          { id: "doc-2", fileName: "second.pdf", status: "completed", ...dates },
+        ],
+      });
+      vi.mocked(documentApi.getDocumentHistory).mockResolvedValue({
+        success: true,
+        history: [],
+      });
+
+      renderAppInEnglish();
+      fireEvent.click(await screen.findByText("first.pdf"));
+    }
+
+    function submitSearch(query: string) {
+      const input = screen.getByLabelText("What are you looking for?");
+      fireEvent.change(input, { target: { value: query } });
+      fireEvent.submit(input.closest("form")!);
+    }
+
+    it("is disabled until a document is selected", async () => {
+      renderAppInEnglish();
+      await screen.findByText(/no saved documents yet/i);
+
+      expect(
+        screen.getByRole("button", { name: /create summary/i }),
+      ).toBeDisabled();
+      expect(
+        screen.getByLabelText("What are you looking for?"),
+      ).toBeDisabled();
+    });
+
+    it("creates a summary only when requested", async () => {
+      vi.mocked(documentApi.summarizeDocument).mockResolvedValue({
+        success: true,
+        documentId: "doc-1",
+        summary: "The main points.",
+      });
+      await openDocument();
+      expect(documentApi.summarizeDocument).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: /create summary/i }));
+
+      expect(
+        screen.getByRole("button", { name: "Summarizing..." }),
+      ).toBeDisabled();
+      expect(await screen.findByText("The main points.")).toBeInTheDocument();
+      expect(documentApi.summarizeDocument).toHaveBeenCalledWith("doc-1");
+    });
+
+    it("shows a specific error when the summary fails", async () => {
+      vi.mocked(documentApi.summarizeDocument).mockRejectedValue(
+        new documentApi.ApiError("Server error", 503, "AI_UNAVAILABLE"),
+      );
+      await openDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /create summary/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /temporarily unavailable/i,
+      );
+      expect(
+        screen.getByRole("button", { name: /create summary/i }),
+      ).toBeEnabled();
+    });
+
+    it("shows search results with their similarity", async () => {
+      vi.mocked(documentApi.searchDocument).mockResolvedValue({
+        success: true,
+        query: "remote work",
+        documentId: "doc-1",
+        results: [{ content: "Two days a week.", score: 0.872 }],
+      });
+      await openDocument();
+
+      submitSearch("  remote work  ");
+
+      expect(await screen.findByText("Two days a week.")).toBeInTheDocument();
+      expect(screen.getByText("Passage 1")).toBeInTheDocument();
+      expect(screen.getByText("Similarity: 87.2%")).toBeInTheDocument();
+      expect(documentApi.searchDocument).toHaveBeenCalledWith(
+        "doc-1",
+        "remote work",
+      );
+    });
+
+    it("explains when no passages match", async () => {
+      vi.mocked(documentApi.searchDocument).mockResolvedValue({
+        success: true,
+        query: "test",
+        documentId: "doc-1",
+        results: [],
+      });
+      await openDocument();
+
+      submitSearch("test");
+
+      expect(
+        await screen.findByText(/no matching passages were found/i),
+      ).toBeInTheDocument();
+    });
+
+    it("shows an error when the search fails", async () => {
+      vi.mocked(documentApi.searchDocument).mockRejectedValue(
+        new Error("Failure"),
+      );
+      await openDocument();
+
+      submitSearch("test");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The search failed.",
+      );
+    });
+
+    it("does not send an empty search", async () => {
+      await openDocument();
+
+      submitSearch("   ");
+
+      expect(documentApi.searchDocument).not.toHaveBeenCalled();
+    });
+
+    it("does not show late search results next to another document", async () => {
+      let resolveSearch!: (value: documentApi.SearchDocumentResponse) => void;
+      vi.mocked(documentApi.searchDocument).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveSearch = resolve;
+          }),
+      );
+      await openDocument();
+
+      submitSearch("test");
+
+      // The field stays focusable while the search is running.
+      const input = screen.getByLabelText("What are you looking for?");
+      expect(input).toBeEnabled();
+      expect(input).toHaveAttribute("readonly");
+
+      fireEvent.click(screen.getByText("second.pdf"));
+
+      await act(async () => {
+        resolveSearch({
+          success: true,
+          query: "test",
+          documentId: "doc-1",
+          results: [{ content: "Passage of the first document", score: 0.9 }],
+        });
+      });
+
+      expect(
+        screen.queryByText("Passage of the first document"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("does not show a late summary next to another document", async () => {
+      let resolveSummary!: (value: {
+        success: true;
+        documentId: string;
+        summary: string;
+      }) => void;
+      vi.mocked(documentApi.summarizeDocument).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveSummary = resolve;
+          }),
+      );
+      await openDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /create summary/i }));
+      fireEvent.click(screen.getByText("second.pdf"));
+
+      await act(async () => {
+        resolveSummary({
+          success: true,
+          documentId: "doc-1",
+          summary: "Summary of the first document",
+        });
+      });
+
+      expect(
+        screen.queryByText("Summary of the first document"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /create summary/i }),
+      ).toBeEnabled();
+    });
+  });
 
   it("refreshes the status until processing ends", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -1026,12 +1234,180 @@ describe("App", () => {
     fireEvent.click(await screen.findByText("company-policy.pdf"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Something went wrong. Please try again later.",
+      "Failed to load the question history.",
     );
 
     expect(documentApi.getDocumentHistory).toHaveBeenCalledWith(
       "saved-doc-123",
     );
+  });
+
+  describe("message placement", () => {
+    const uploadFile = (name: string) =>
+      fireEvent.change(screen.getByLabelText(/choose a document/i), {
+        target: { files: [new File(["content"], name)] },
+      });
+
+    beforeEach(() => {
+      vi.mocked(documentApi.listDocuments).mockResolvedValue({
+        success: true,
+        documents: [
+          {
+            id: "saved-doc-123",
+            fileName: "company-policy.pdf",
+            status: "completed",
+            createdAt: "2026-10-20T10:00:00.000Z",
+            updatedAt: "2026-10-20T10:00:00.000Z",
+          },
+        ],
+      });
+    });
+
+    it("shows upload messages in the upload area and clears the old one", async () => {
+      vi.mocked(documentApi.indexDocument).mockResolvedValue({
+        success: true,
+        documentId: "document-123",
+        message: "Document indexed successfully",
+        chunksCount: 2,
+      });
+
+      renderAppInEnglish();
+      await screen.findByText("company-policy.pdf");
+
+      uploadFile("table.xlsx");
+      expect(screen.getByRole("alert").closest(".upload-section")).not.toBeNull();
+
+      uploadFile("notes.txt");
+
+      const success = await screen.findByText(
+        "Document indexed successfully (2 chunks).",
+      );
+      expect(success).toHaveAttribute("role", "status");
+      expect(success).toHaveClass("success");
+      expect(success.closest(".upload-section")).not.toBeNull();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("shows a question error next to the question and clears it on retry", async () => {
+      vi.mocked(documentApi.askDocument)
+        .mockRejectedValueOnce(new Error("Failed"))
+        .mockReturnValueOnce(new Promise(() => {}));
+
+      renderAppInEnglish();
+      fireEvent.click(await screen.findByText("company-policy.pdf"));
+
+      const question = screen.getByLabelText("Your question");
+      fireEvent.change(question, { target: { value: "What is it?" } });
+      fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Failed to get an answer.");
+      expect(alert.closest(".panel")).toContainElement(question);
+      expect(alert.closest(".upload-section")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /ask a question/i }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("clears an upload error when a document is deleted", async () => {
+      renderAppInEnglish();
+      const deleteButton = await screen.findByRole("button", {
+        name: "Delete company-policy.pdf",
+      });
+
+      uploadFile("table.xlsx");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+
+      fireEvent.click(deleteButton);
+
+      await screen.findByText("The document was deleted.");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("translates messages that are already shown", async () => {
+      renderAppInEnglish();
+      fireEvent.click(await screen.findByText("company-policy.pdf"));
+      expect(
+        screen.getByText("Selected saved document: company-policy.pdf"),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /החלפה לעברית/ }));
+      expect(
+        screen.getByText("נבחר מסמך שמור: company-policy.pdf"),
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /switch to english/i }),
+      );
+      uploadFile("table.xlsx");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Please select a PDF, TXT, Markdown, or DOCX file.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: /החלפה לעברית/ }));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "יש לבחור קובץ PDF, TXT, Markdown או DOCX.",
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "מחיקה company-policy.pdf" }),
+      );
+      await screen.findByText("המסמך נמחק.");
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /switch to english/i }),
+      );
+      expect(screen.getByText("The document was deleted.")).toBeInTheDocument();
+    });
+
+    it("shows the upload result in a language selected during the upload", async () => {
+      let resolveUpload!: (value: documentApi.IndexDocumentResponse) => void;
+      vi.mocked(documentApi.indexDocument).mockReturnValue(
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+      );
+
+      renderAppInEnglish();
+      await screen.findByText("company-policy.pdf");
+      uploadFile("notes.txt");
+      fireEvent.click(screen.getByRole("button", { name: /החלפה לעברית/ }));
+
+      await act(async () => {
+        resolveUpload({
+          success: true,
+          documentId: "document-123",
+          message: "Document indexed successfully",
+          chunksCount: 2,
+        });
+      });
+
+      expect(
+        await screen.findByText("המסמך אונדקס בהצלחה (2 מקטעים)."),
+      ).toBeInTheDocument();
+    });
+
+    it("confirms a deletion and clears the message on the next action", async () => {
+      renderAppInEnglish();
+
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: "Delete company-policy.pdf",
+        }),
+      );
+
+      expect(
+        await screen.findByText("The document was deleted."),
+      ).toHaveAttribute("role", "status");
+
+      vi.mocked(documentApi.indexDocument).mockReturnValue(
+        new Promise(() => {}),
+      );
+      uploadFile("notes.txt");
+
+      expect(
+        screen.queryByText("The document was deleted."),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("deletes a saved document after confirmation", async () => {
@@ -1118,7 +1494,7 @@ describe("App", () => {
       }),
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "Failed to delete the saved document.",
     );
 

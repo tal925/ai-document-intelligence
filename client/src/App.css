@@ -658,6 +658,51 @@
 }
 
 /* ========================================
+   Summary and Search
+======================================== */
+
+.tools-workspace {
+  margin-top: 17px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tools-workspace .panel > .ask-button {
+  margin-top: 0;
+}
+
+.search-input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid #e0e6f0;
+  border-radius: 10px;
+  color: #25334a;
+  background: #fbfcfe;
+  font-family: inherit;
+  font-size: 12px;
+  transition: 0.2s ease;
+}
+
+.search-input::placeholder {
+  color: #a0aabc;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #7798e5;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(53 101 213 / 8%);
+}
+
+.search-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.panel-result {
+  margin: 16px 0 0;
+}
+
+/* ========================================
    Question History
 ======================================== */
 
@@ -782,29 +827,26 @@
    Errors and Footer
 ======================================== */
 
-.error-message {
-  margin-bottom: 16px;
-  padding: 12px 15px;
-  border: 1px solid #f0c9c6;
-  border-radius: 10px;
-  background: #fff7f6;
-  color: #a52820;
-  font-size: 12px;
-}
-
-.error-message p {
-  margin: 5px 0 0;
-  line-height: 1.6;
-}
-
-.library-error {
-  margin: 10px 0 0;
-  color: #b42318;
+.status-message {
+  margin: 12px 0 0;
   font-size: 11px;
   line-height: 1.7;
 }
 
-.library-error button {
+.status-message.error {
+  color: #b42318;
+}
+
+.status-message.success {
+  color: #1b7a4b;
+}
+
+.upload-section .status-message {
+  margin-top: 7px;
+  text-align: center;
+}
+
+.status-message button {
   margin-inline-start: 7px;
   padding: 4px 8px;
   border: 1px solid #e4b7b3;
@@ -932,6 +974,10 @@ input:focus-visible,
   .workspace {
     grid-template-columns: 1fr;
     gap: 14px;
+  }
+
+  .tools-workspace {
+    margin-top: 14px;
   }
 
   .documents-panel,
