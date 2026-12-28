@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import type { AiServices } from "./services/aiServices.js";
 import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
-import { chunkText } from "./services/chunkingService.js";
+import { chunkText, joinChunks } from "./services/chunkingService.js";
 import {
   createDocument,
   completeDocument,
@@ -478,10 +478,7 @@ export function createApp(
 
       // Older documents have no saved text, so use their chunks instead.
       const content =
-        details.text ??
-        (getDocument(documentId) ?? [])
-          .map((chunk) => chunk.content)
-          .join("\n");
+        details.text ?? joinChunks(getDocument(documentId) ?? []);
 
       if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
         return sendTextTooLong(res);
@@ -735,8 +732,16 @@ export function createApp(
           });
 
         // Check first, so the AI service is not called for a missing document.
-        if (!getDocumentStatus(replaceDocumentId)) {
+        const currentStatus = getDocumentStatus(replaceDocumentId);
+
+        if (!currentStatus) {
           return sendReplaceNotFound();
+        }
+
+        // Another request is still processing this document. Replacing it now
+        // could mix the content of both versions.
+        if (currentStatus === "pending" || currentStatus === "processing") {
+          return sendDocumentNotReady(res);
         }
 
         // The previous version stays in place until the new one is ready.

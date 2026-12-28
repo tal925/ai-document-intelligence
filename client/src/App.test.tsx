@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -566,6 +567,82 @@ describe("App", () => {
     },
   );
 
+  it("refreshes the status until processing ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      const savedDocument = {
+        id: "saved-doc-123",
+        fileName: "report.pdf",
+        createdAt: "2026-10-20T10:00:00.000Z",
+        updatedAt: "2026-10-20T10:00:00.000Z",
+      };
+      vi.mocked(documentApi.listDocuments)
+        .mockResolvedValueOnce({
+          success: true,
+          documents: [{ ...savedDocument, status: "processing" }],
+        })
+        .mockResolvedValue({
+          success: true,
+          documents: [{ ...savedDocument, status: "completed" }],
+        });
+
+      renderAppInEnglish();
+      expect(await screen.findByText("Processing")).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+
+      expect(screen.queryByText("Processing")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /^report\.pdf/ }),
+      ).toBeEnabled();
+
+      // No more requests are sent once the document is ready.
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("replaces the usable document and not a failed copy", async () => {
+    const dates = {
+      createdAt: "2026-10-20T10:00:00.000Z",
+      updatedAt: "2026-10-20T10:00:00.000Z",
+    };
+    vi.mocked(documentApi.listDocuments).mockResolvedValue({
+      success: true,
+      documents: [
+        { id: "failed", fileName: "report.txt", status: "failed", ...dates },
+        { id: "usable", fileName: "report.txt", status: "completed", ...dates },
+      ],
+    });
+    vi.mocked(documentApi.indexDocument).mockResolvedValue({
+      success: true,
+      documentId: "usable",
+      message: "Document indexed successfully",
+      chunksCount: 1,
+    });
+    vi.mocked(documentApi.getDocumentHistory).mockResolvedValue({
+      success: true,
+      history: [],
+    });
+
+    renderAppInEnglish();
+    await screen.findByText("Failed");
+
+    const file = new File(["new"], "report.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByLabelText(/choose a document/i), {
+      target: { files: [file] },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Replace existing document" }),
+    );
+
+    await screen.findByText("Document indexed successfully (1 chunks).");
+    expect(documentApi.indexDocument).toHaveBeenCalledWith(file, "usable");
+  });
+
   it("refreshes the document list after a failed upload", async () => {
     vi.mocked(documentApi.listDocuments)
       .mockResolvedValueOnce({ success: true, documents: [] })
@@ -655,6 +732,7 @@ describe("App", () => {
     it.each([
       ["the document is missing", () => new documentApi.ApiError("", 404)],
       ["the network fails", () => new TypeError("Failed to fetch")],
+      ["the proxy returns 502", () => new documentApi.ApiError("", 502)],
     ])("does not claim it was kept when %s", async (_reason, createError) => {
       const alert = await replaceWithError(createError());
 

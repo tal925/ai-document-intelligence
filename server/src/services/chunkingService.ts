@@ -3,11 +3,43 @@ export interface TextChunk {
   content: string;
 }
 
+const DEFAULT_OVERLAP = 150;
+
+// Rebuild the document text from its chunks, without the repeated overlap.
+export function joinChunks(
+  chunks: TextChunk[],
+  maxOverlap: number = DEFAULT_OVERLAP,
+): string {
+  let text = "";
+
+  for (const { content } of chunks) {
+    let overlap = Math.min(maxOverlap, text.length, content.length);
+
+    // Find the longest repeated part. A shorter match counts only when it
+    // starts at a word, so a single matching letter is not removed.
+    while (
+      overlap > 0 &&
+      !(
+        text.endsWith(content.slice(0, overlap)) &&
+        (overlap === maxOverlap ||
+          overlap === text.length ||
+          /\s/.test(text[text.length - overlap - 1]!))
+      )
+    ) {
+      overlap--;
+    }
+
+    text += overlap > 0 ? content.slice(overlap) : `\n${content}`;
+  }
+
+  return text.trim();
+}
+
 // Split document text into smaller chunks with overlapping content.
 export function chunkText(
   text: string,
   chunkSize: number = 1000,
-  overlap: number = 150,
+  overlap: number = DEFAULT_OVERLAP,
 ): TextChunk[] {
   // Validate chunk configuration.
   if (chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {

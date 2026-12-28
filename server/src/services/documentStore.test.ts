@@ -319,6 +319,12 @@ describe("documentStore", () => {
     expect(getDocumentDetails("unknown-document-id")).toBeUndefined();
   });
 
+  it("should not treat built-in object names as documents", () => {
+    expect(getDocumentDetails("constructor")).toBeUndefined();
+    expect(getDocumentHistory("constructor")).toBeUndefined();
+    expect(deleteDocument("constructor")).toBe(false);
+  });
+
   it("should list the file details without the full text", () => {
     const documentId = saveDocument(chunks, "Report.PDF", {
       size: 1234,

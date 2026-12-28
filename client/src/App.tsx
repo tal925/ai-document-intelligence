@@ -19,6 +19,7 @@ import "./App.css";
 const SUPPORTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const INITIAL_VISIBLE_DOCUMENTS = 3;
+const STATUS_REFRESH_INTERVAL = 3_000;
 
 const ACCEPTED_FILE_TYPES = [
   ".pdf",
@@ -222,6 +223,35 @@ function App() {
     };
   }, []);
 
+  // Refresh the list while the server is still processing a document.
+  useEffect(() => {
+    const hasUnfinishedDocument = documents.some(
+      ({ status }) => status === "pending" || status === "processing",
+    );
+
+    if (!hasUnfinishedDocument || uploading || deletingDocumentId) return;
+
+    let active = true;
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await listDocuments();
+        if (active) setDocuments(result.documents);
+      } catch (err) {
+        if (active) {
+          setLibraryError(
+            getFriendlyErrorMessage(err, languageRef.current, "loadFailed"),
+          );
+        }
+      }
+    }, STATUS_REFRESH_INTERVAL);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [documents, uploading, deletingDocumentId]);
+
   function handleSelectDocument(document: DocumentSummary) {
     setDocumentId(document.id);
     setSelectedFile(null);
@@ -302,11 +332,13 @@ function App() {
       );
 
       // Return to the previous version only when the server confirmed the
-      // failure. A network error does not tell whether the document changed.
+      // failure. A network error, or a 502 from the development proxy, does not
+      // tell whether the document changed.
       if (
         documentToReplace?.status === "completed" &&
         err instanceof ApiError &&
-        err.status !== 404
+        err.status !== 404 &&
+        err.status !== 502
       ) {
         setSelectedFile(null);
         setDocumentId(documentToReplace.id);
@@ -337,11 +369,16 @@ function App() {
       return;
     }
 
-    const duplicate = documents.find(
+    const sameNameDocuments = documents.filter(
       (document) =>
         document.fileName.trim().toLowerCase() ===
         file.name.trim().toLowerCase(),
     );
+
+    // Prefer the usable document over a failed copy with the same name.
+    const duplicate =
+      sameNameDocuments.find((document) => document.status === "completed") ??
+      sameNameDocuments[0];
 
     if (duplicate) {
       setPendingDuplicate({ file, document: duplicate });

@@ -74,7 +74,8 @@ if (!existsSync(storageFile)) {
 function readDocuments(): Record<string, StoredDocument> {
   const content = readFileSync(storageFile, "utf-8");
   const parsed = JSON.parse(content) as Record<string, unknown>;
-  const documents: Record<string, StoredDocument> = {};
+  // Without a prototype, an ID such as "constructor" is not found by mistake.
+  const documents: Record<string, StoredDocument> = Object.create(null);
   let migrated = false;
 
   for (const [id, value] of Object.entries(parsed)) {

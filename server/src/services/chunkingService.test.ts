@@ -1,5 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { chunkText } from "./chunkingService.js";
+import { chunkText, joinChunks } from "./chunkingService.js";
+
+describe("joinChunks", () => {
+  it.each([
+    [
+      "words",
+      Array.from({ length: 12_000 }, (_, i) => `word${i}`).join(" "),
+    ],
+    ["Hebrew lines", "שורה ראשונה במסמך\nשורה שנייה במסמך\n\n".repeat(100).trim()],
+    [
+      "text without spaces",
+      Array.from({ length: 900 }, (_, i) => `x${i}`).join(""),
+    ],
+  ])("should rebuild the original text from chunks of %s", (_name, text) => {
+    const chunks = chunkText(text);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(joinChunks(chunks)).toBe(text);
+  });
+
+  it("should not remove a single matching letter between chunks", () => {
+    expect(
+      joinChunks([
+        { index: 0, content: "data" },
+        { index: 1, content: "analysis" },
+      ]),
+    ).toBe("data\nanalysis");
+  });
+
+  it("should return empty text when there are no chunks", () => {
+    expect(joinChunks([])).toBe("");
+  });
+});
 
 describe("chunkText", () => {
   it("should split text into chunks", () => {

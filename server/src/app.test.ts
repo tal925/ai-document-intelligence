@@ -37,7 +37,8 @@ vi.mock("./services/pdfService.js", () => ({
 }));
 
 // Replace text chunking with a predictable mock.
-vi.mock("./services/chunkingService.js", () => ({
+vi.mock("./services/chunkingService.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./services/chunkingService.js")>()),
   chunkText: vi.fn(),
 }));
 
@@ -1224,6 +1225,81 @@ describe("POST /api/documents/index", () => {
     });
     expect(prepareChunks).not.toHaveBeenCalled();
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each(["pending", "processing"] as const)(
+    "should not replace a document whose status is %s",
+    async (status) => {
+      vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+      vi.mocked(getDocumentStatus).mockReturnValue(status);
+
+      const response = await request(app)
+        .post("/api/documents/index")
+        .field("replaceDocumentId", "document-123")
+        .attach("file", Buffer.from("New content"), {
+          filename: "new.txt",
+          contentType: "text/plain",
+        });
+
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe("DOCUMENT_NOT_READY");
+      expect(prepareChunks).not.toHaveBeenCalled();
+      expect(replaceDocument).not.toHaveBeenCalled();
+    },
+  );
+
+  it("should allow replacing a failed document", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(getDocumentStatus).mockReturnValue("failed");
+    vi.mocked(prepareChunks).mockResolvedValue([]);
+    vi.mocked(replaceDocument).mockReturnValue(true);
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .field("replaceDocumentId", "document-123")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(201);
+  });
+
+  it("should return 404 when the document is deleted during replacement", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(prepareChunks).mockResolvedValue([]);
+    vi.mocked(replaceDocument).mockReturnValue(false);
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .field("replaceDocumentId", "document-123")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error).toBe("Document to replace was not found");
+  });
+
+  it("should keep the original error when saving the failed status fails", async () => {
+    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(createDocument).mockReturnValue("document-123");
+    vi.mocked(prepareChunks).mockRejectedValue({ status: 429 });
+    vi.mocked(setDocumentStatus).mockImplementation((_id, status) => {
+      if (status === "failed") throw new Error("Disk is full");
+      return true;
+    });
+
+    const response = await request(app)
+      .post("/api/documents/index")
+      .attach("file", Buffer.from("New content"), {
+        filename: "new.txt",
+        contentType: "text/plain",
+      });
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe("AI_QUOTA_EXCEEDED");
   });
 
   it("should keep the previous version when processing the new one fails", async () => {
