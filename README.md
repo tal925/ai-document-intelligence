@@ -231,7 +231,7 @@ DOCUMENT_STORE_PATH=./data/documents.json
 From the repository root:
 
 ```bash
-npx tsx server/src/server.ts
+npm run dev
 ```
 
 The backend runs on port `3000`.
@@ -265,6 +265,16 @@ npm test
 ```bash
 npm --prefix client test
 ```
+
+### End-to-End Tests
+
+Runs the app in a browser with simulated AI services, so no API key is needed:
+
+```bash
+npm run test:e2e
+```
+
+> **Windows:** open the terminal with an uppercase drive letter (`C:\...`, not `c:\...`). With a lowercase drive letter, the tests fail to run.
 
 ### TypeScript and Build Validation
 
