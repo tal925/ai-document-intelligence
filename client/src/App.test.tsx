@@ -69,8 +69,8 @@ describe("App", () => {
     await screen.findByText(/no saved documents yet/i);
 
     const fileInput = screen.getByLabelText(/choose a document/i);
-    const file = new File(["hello"], "spreadsheet.xlsx", {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    const file = new File(["hello"], "slides.pptx", {
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
 
     fireEvent.change(fileInput, {
@@ -78,7 +78,7 @@ describe("App", () => {
     });
 
     expect(screen.getByRole("alert").textContent).toContain(
-      "Please select a PDF, TXT, Markdown, or DOCX file.",
+      "Please select a PDF, DOCX, TXT, Markdown, CSV, or XLSX file.",
     );
     expect(documentApi.indexDocument).not.toHaveBeenCalled();
   });
@@ -99,6 +99,17 @@ describe("App", () => {
       contentType:
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       content: "DOCX document",
+    },
+    {
+      fileName: "table.csv",
+      contentType: "text/csv",
+      content: "name,city",
+    },
+    {
+      fileName: "table.xlsx",
+      contentType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      content: "XLSX workbook",
     },
   ])(
     "indexes the supported file $fileName",
@@ -277,7 +288,7 @@ describe("App", () => {
   });
 
   it.each([
-    ["UNSUPPORTED_FILE_TYPE", /please select a pdf, txt, markdown, or docx/i],
+    ["UNSUPPORTED_FILE_TYPE", /please select a pdf, docx, txt, markdown/i],
     ["INVALID_FILE", /file could not be read/i],
     ["NO_EXTRACTABLE_TEXT", /no text was found in the file/i],
     ["FILE_TOO_LARGE", /file is too large/i],
@@ -671,7 +682,7 @@ describe("App", () => {
       );
     });
 
-    it("shows the page or heading of each passage", async () => {
+    it("shows the location of each passage", async () => {
       vi.mocked(documentApi.searchDocument).mockResolvedValue({
         success: true,
         query: "work",
@@ -681,6 +692,8 @@ describe("App", () => {
           { content: "Two pages.", page: 3, lastPage: 4 },
           { content: "With heading.", heading: "מבוא" },
           { content: "Old document." },
+          { content: "One row.", row: 4 },
+          { content: "Sheet rows.", sheet: "עובדים", row: 2, lastRow: 14 },
         ],
       });
       await openDocument();
@@ -698,6 +711,8 @@ describe("App", () => {
         "Passage 2 · Pages 3–4",
         "Passage 3 · Heading: מבוא",
         "Passage 4",
+        "Passage 5 · Row 4",
+        "Passage 6 · Sheet: עובדים · Rows 2–14",
       ]);
 
       fireEvent.click(screen.getByRole("button", { name: "החלפה לעברית" }));
@@ -707,6 +722,8 @@ describe("App", () => {
         "קטע 2 · עמודים 3–4",
         "קטע 3 · כותרת: מבוא",
         "קטע 4",
+        "קטע 5 · שורה 4",
+        "קטע 6 · גיליון: עובדים · שורות 2–14",
       ]);
     });
 
@@ -1311,7 +1328,7 @@ describe("App", () => {
       renderAppInEnglish();
       await screen.findByText("company-policy.pdf");
 
-      uploadFile("table.xlsx");
+      uploadFile("slides.pptx");
       expect(screen.getByRole("alert").closest(".upload-section")).not.toBeNull();
 
       uploadFile("notes.txt");
@@ -1352,7 +1369,7 @@ describe("App", () => {
         name: "Delete company-policy.pdf",
       });
 
-      uploadFile("table.xlsx");
+      uploadFile("slides.pptx");
       expect(screen.getByRole("alert")).toBeInTheDocument();
 
       fireEvent.click(deleteButton);
@@ -1376,13 +1393,13 @@ describe("App", () => {
       fireEvent.click(
         screen.getByRole("button", { name: /switch to english/i }),
       );
-      uploadFile("table.xlsx");
+      uploadFile("slides.pptx");
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "Please select a PDF, TXT, Markdown, or DOCX file.",
+        "Please select a PDF, DOCX, TXT, Markdown, CSV, or XLSX file.",
       );
       fireEvent.click(screen.getByRole("button", { name: /החלפה לעברית/ }));
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "יש לבחור קובץ PDF, TXT, Markdown או DOCX.",
+        "יש לבחור קובץ PDF, DOCX, TXT, Markdown, CSV או XLSX.",
       );
 
       fireEvent.click(

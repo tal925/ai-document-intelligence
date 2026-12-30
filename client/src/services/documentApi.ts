@@ -15,6 +15,9 @@ export interface DocumentSource {
   page?: number;
   lastPage?: number;
   heading?: string;
+  sheet?: string;
+  row?: number;
+  lastRow?: number;
   [key: string]: unknown;
 }
 

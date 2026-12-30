@@ -19,7 +19,16 @@ function getSourceScore(source: DocumentSource): number | undefined {
 }
 
 function getSourceLocation(t: Translate, source: DocumentSource): string {
-  const { page, lastPage, heading } = source;
+  const { page, lastPage, heading, sheet, row, lastRow } = source;
+
+  if (row !== undefined) {
+    const rows =
+      lastRow !== undefined
+        ? t("sourceRows", { row, lastRow })
+        : t("sourceRow", { row });
+
+    return sheet ? `${t("sourceSheet", { sheet })} · ${rows}` : rows;
+  }
 
   if (page !== undefined) {
     return lastPage !== undefined

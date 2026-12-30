@@ -30,7 +30,7 @@ import {
 } from "./i18n.js";
 import "./App.css";
 
-const SUPPORTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx"];
+const SUPPORTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx", ".csv", ".xlsx"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const STATUS_REFRESH_INTERVAL = 3_000;
 

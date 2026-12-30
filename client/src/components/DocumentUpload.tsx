@@ -6,10 +6,14 @@ const ACCEPTED_FILE_TYPES = [
   ".txt",
   ".md",
   ".docx",
+  ".csv",
+  ".xlsx",
   "application/pdf",
   "text/plain",
   "text/markdown",
+  "text/csv",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ].join(",");
 
 interface DocumentUploadProps {

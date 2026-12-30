@@ -796,6 +796,63 @@ describe("POST /api/documents/upload", () => {
     expect(summarizeDocument).toHaveBeenCalledWith("DOCX document content");
   });
 
+  it.each([
+    ["table.csv", "text/csv", "csv"],
+    ["table.csv", "application/vnd.ms-excel", "csv"],
+    [
+      "TABLE.XLSX",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "xlsx",
+    ],
+  ])(
+    "should summarize %s with the MIME type %s",
+    async (filename, contentType, fileType) => {
+      vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("a: 1"));
+      vi.mocked(summarizeDocument).mockResolvedValue("Table summary");
+
+      const fileBuffer = Buffer.from("table");
+      const response = await request(app)
+        .post("/api/documents/upload")
+        .attach("file", fileBuffer, { filename, contentType });
+
+      expect(response.status).toBe(200);
+      expect(extractTextFromFile).toHaveBeenCalledWith(fileBuffer, fileType);
+    },
+  );
+
+  it.each([
+    ["table.xlsx", "text/csv"],
+    ["table.csv", "image/png"],
+    ["table.xls", "application/vnd.ms-excel"],
+  ])("should reject %s with the MIME type %s", async (filename, contentType) => {
+    const response = await request(app)
+      .post("/api/documents/upload")
+      .attach("file", Buffer.from("table"), { filename, contentType });
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe("UNSUPPORTED_FILE_TYPE");
+    expect(extractTextFromFile).not.toHaveBeenCalled();
+  });
+
+  it.each(["csv", "xlsx"])(
+    "should return 400 when a %s file is damaged",
+    async (extension) => {
+      vi.mocked(extractTextFromFile).mockRejectedValue(
+        new Error(`Invalid ${extension.toUpperCase()} file`),
+      );
+
+      const response = await request(app)
+        .post("/api/documents/upload")
+        .attach("file", Buffer.from("table"), {
+          filename: `table.${extension}`,
+          contentType: "application/octet-stream",
+        });
+
+      expect(response.status).toBe(400);
+      expect(response.body.code).toBe("INVALID_FILE");
+    },
+  );
+
   it("should return 400 when a text file contains no extractable text", async () => {
     vi.mocked(extractTextFromFile).mockRejectedValue(
       new Error("No extractable text found in file"),

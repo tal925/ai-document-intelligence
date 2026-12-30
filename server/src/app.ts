@@ -4,7 +4,10 @@ import type { AiServices } from "./services/aiServices.js";
 import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
 import { chunkDocument, joinChunks } from "./services/chunkingService.js";
-import type { ExtractedDocument } from "./services/documentSections.js";
+import {
+  MAX_DOCUMENT_TEXT_LENGTH,
+  type ExtractedDocument,
+} from "./services/documentSections.js";
 import {
   createDocument,
   completeDocument,
@@ -18,14 +21,16 @@ import {
   addQuestionToHistory,
   getDocumentHistory,
 } from "./services/documentStore.js";
-import { extractTextFromFile } from "./services/documentTextService.js";
+import {
+  extractTextFromFile,
+  type SupportedTextFileType,
+} from "./services/documentTextService.js";
 import { isNoAnswer, NO_ANSWER_TEXT } from "./services/noAnswer.js";
 import { isConnectionError } from "./services/retryService.js";
 import type { EmbeddedChunk } from "./services/semanticSearchService.js";
 
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
-const MAX_DOCUMENT_TEXT_LENGTH = 100_000;
 
 const DOCUMENT_INPUT_ERRORS = new Map([
   [
@@ -39,13 +44,43 @@ const DOCUMENT_INPUT_ERRORS = new Map([
       error: "No extractable text found in file",
     },
   ],
-  ...["Invalid PDF file", "Invalid DOCX file", "Invalid text file encoding"].map(
+  ...[
+    "Invalid PDF file",
+    "Invalid DOCX file",
+    "Invalid CSV file",
+    "Invalid XLSX file",
+    "Invalid text file encoding",
+  ].map(
     (message) =>
       [
         message,
         { code: "INVALID_FILE", error: "File is damaged or cannot be read" },
       ] as const,
   ),
+]);
+
+const WORD =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const EXCEL =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const BINARY = "application/octet-stream";
+const TEXT_TYPES = ["text/plain", "text/markdown", BINARY];
+const CSV_TYPES = [
+  "text/csv",
+  "text/plain",
+  "application/vnd.ms-excel",
+  BINARY,
+];
+
+const TEXT_FILE_TYPES = new Map<
+  string,
+  { type: SupportedTextFileType; mimeTypes: string[] }
+>([
+  ["txt", { type: "txt", mimeTypes: TEXT_TYPES }],
+  ["md", { type: "md", mimeTypes: TEXT_TYPES }],
+  ["docx", { type: "docx", mimeTypes: [WORD, BINARY] }],
+  ["csv", { type: "csv", mimeTypes: CSV_TYPES }],
+  ["xlsx", { type: "xlsx", mimeTypes: [EXCEL, BINARY] }],
 ]);
 
 const defaultAiServices: AiServices = {
@@ -207,34 +242,13 @@ export function createApp(
       return extractTextFromPdf(file.buffer);
     }
 
-    if (extension === "txt" || extension === "md") {
-      const allowedMimeTypes = [
-        "text/plain",
-        "text/markdown",
-        "application/octet-stream",
-      ];
+    const fileType = TEXT_FILE_TYPES.get(extension ?? "");
 
-      if (!allowedMimeTypes.includes(file.mimetype)) {
-        throw new Error("Unsupported file type");
-      }
-
-      return extractTextFromFile(file.buffer, extension);
+    if (!fileType?.mimeTypes.includes(file.mimetype)) {
+      throw new Error("Unsupported file type");
     }
 
-    if (extension === "docx") {
-      const allowedMimeTypes = [
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/octet-stream",
-      ];
-
-      if (!allowedMimeTypes.includes(file.mimetype)) {
-        throw new Error("Unsupported file type");
-      }
-
-      return extractTextFromFile(file.buffer, "docx");
-    }
-
-    throw new Error("Unsupported file type");
+    return extractTextFromFile(file.buffer, fileType.type);
   }
 
   function getDocumentInputError(error: unknown) {
