@@ -1,470 +1,242 @@
-# DocuMind — AI Document Intelligence
+# DocuMind
 
-A full-stack AI-powered document intelligence application built with TypeScript, Express, React, and Google Gemini. DocuMind extracts and indexes document content, performs semantic retrieval, and answers natural-language questions using Retrieval-Augmented Generation (RAG), with relevant source passages.
+**Ask your documents questions, and see exactly where each answer comes from.**
 
-## Project Status
+DocuMind is a full-stack web app for working with documents. Upload a file, get a short summary, search it by meaning, and ask questions in Hebrew or English. Answers are based only on the document and are shown with the passages they came from.
 
-**Project Milestone 1.1 — In Development**
+Built with TypeScript, React, Express, and Google Gemini.
 
-The current implementation includes document processing, semantic search, RAG-based question answering, persistent document storage, per-document question history, and automated evaluation pipelines.
+## What You Can Do
 
-The remaining development work focuses on improving retrieval and answer quality, expanding evaluation datasets, and strengthening end-to-end validation.
+- **Upload** PDF, Word, Excel, CSV, Markdown, and text files.
+- **Summarize** a document in two clear points.
+- **Search by meaning**, not only by exact words.
+- **Ask questions** in Hebrew or English. Answers and summaries are written in Hebrew.
+- **Check the source** of each answer: the page, the heading, or the sheet and row.
+- **Return to earlier questions** in the history of each document.
+- **Work in Hebrew or English**, with a fully bilingual interface.
 
-## Features
+If the document does not contain the answer, DocuMind is instructed to say so instead of guessing.
 
-### Implemented
+### Example
 
-**Backend**
+From a fictional resume in the project's test data:
 
-- Document text extraction from PDF, TXT, Markdown, and DOCX files.
-- AI-powered document summarization using Google Gemini.
-- Text chunking and embedding generation.
-- Semantic search over indexed document content.
-- Initial cross-lingual retrieval support for Hebrew and English questions and documents.
-- Retrieval-Augmented Generation (RAG) for document-grounded question answering.
-- Context expansion utility for evaluation experiments, with duplicate removal and document-order preservation.
-- Prompt-injection mitigation by treating document content as untrusted input.
-- Source-grounded answer generation with instructions to avoid unsupported claims.
-- Relevant source passages and similarity scores in search and Q&A responses.
-- Persistent local JSON storage for indexed documents and question history.
-- Document listing, replacement, and deletion through the API.
-- Per-document question history, including questions, answers, source passages, and timestamps.
-- Question history retrieval with a maximum of 50 entries per document.
-- File upload validation with a 5 MB upload limit.
-- PDF signature validation and handling of invalid, password-protected, or text-empty PDFs.
-- DOCX ZIP archive validation, including entry-count, path, encryption, and uncompressed-size limits.
-- Strict UTF-8 validation and rejection of empty or unreadable text documents.
-- Centralized Gemini API client configuration with a 30-second request timeout.
-- Controlled handling of Gemini API errors, including quota and temporary service failures.
+| Question                | Answer                                                                              |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Whose resume is this?   | זהו קורות החיים של נועה כהן.                                                        |
+| כמה שפות המועמדת יודעת? | המועמדת יודעת שלוש שפות: עברית (שפת אם), אנגלית (רמה גבוהה) וצרפתית (רמה בסיסית). |
 
-**Retrieval and Answer Evaluation**
+Neither answer is written as a sentence in the document. The name appears only at the top, and the languages appear only as a list.
 
-- Retrieval evaluation framework measuring Recall@K, Precision@K, and Unanswerable False Positive Rate.
-- Separate evaluation reporting for answerable and unanswerable questions.
-- Synthetic retrieval dataset covering Hebrew and English queries, multi-chunk retrieval, and unanswerable questions.
-- Deterministic retrieval tests using mocked embeddings.
-- Real Gemini embedding-based retrieval evaluation with configurable Top-K and similarity thresholds.
-- Answer evaluation framework measuring answer accuracy, expected-fact coverage, and abstention accuracy.
-- Answer evaluation dataset covering answerable and unanswerable questions.
-- Automated answer evaluation tests using mocked dependencies.
-- Answer evaluation pipeline integrating semantic retrieval, context expansion, and Gemini answer generation.
-- Limited real-API answer evaluation using four selected cases to control external API usage.
+## How I Built It
 
-**Frontend**
+I built DocuMind step by step between October and December 2026, starting from a small server and testing each part before adding the next.
 
-- React and TypeScript user interface.
-- Bilingual Hebrew and English interface.
-- Responsive three-panel workspace layout.
-- Expandable saved-document library.
-- PDF, TXT, Markdown, and DOCX upload and indexing.
-- Saved document selection and reuse for follow-up questions.
-- Document deletion from the library.
-- AI-generated answers with relevant source passages and similarity scores when available.
-- Expandable per-document question history.
-- Loading, success, and error states.
-- Client-side file-type and file-size validation.
-- Protection against duplicate question submissions.
+1. **Foundation:** an Express server, a first connection to Gemini, and automated tests.
+2. **Questions about documents:** PDF reading, splitting text into chunks, and search by meaning.
+3. **User interface:** a React app with a document library, in Hebrew and English.
+4. **Measuring quality:** sample questions with known answers, to check changes with numbers.
+5. **Reliability:** file validation, clear errors, usage limits, and browser tests.
+6. **More formats:** Word, CSV, and Excel files, with the location of each source.
 
-### Planned
+### Problems I Solved
 
-**Document Processing and Application Capabilities**
+| Problem | What I found | Solution |
+| --- | --- | --- |
+| "Whose resume is this?" got no answer | The similarity score was just below the fixed threshold | Choose chunks by their distance from the best match |
+| Some answers came back in English | The language instruction was not always followed | Repeat it after the question, and check the language in the evaluation |
+| Saving sometimes failed on Windows | The storage file was locked for a moment | Retry a few times before reporting an error |
+| A tiny Excel file could crash the server | It could use far more memory than its size suggests | Read Excel files separately, with memory and time limits |
 
-- Dedicated frontend workflows for document summarization and semantic search.
-- CSV and XLSX document support.
-- Database-backed document storage.
-- OCR for scanned documents.
-- Improved document structure preservation, including headings and source locations.
-- More comprehensive input and extracted-text limits.
-- Rate limiting and additional API protection.
-- Clear document-retention and deletion policies.
-- More extensive automated end-to-end testing.
+### Working with AI Tools
 
-**Advanced Question Understanding and Answer Quality**
-
-- Improved cross-lingual question answering and broader evaluation.
-- Understanding paraphrased and indirect questions.
-- Context-aware identification of people, organizations, roles, dates, and numbers.
-- Multi-passage reasoning across document sections and pages.
-- Context-aware follow-up questions.
-- Improved retrieval of exact facts and specific details.
-- Hybrid retrieval combining semantic and keyword search.
-- Evaluation of reranking and entity-aware retrieval techniques.
-- Improved context selection and evidence coverage.
-- Detection and transparent handling of contradictory document information.
-- More reliable abstention when sufficient supporting evidence is unavailable.
-
-**AI Quality Evaluation**
-
-- Larger and more representative evaluation datasets.
-- Retrieval ranking metrics such as MRR and nDCG where applicable.
-- Answer faithfulness and factual accuracy evaluation.
-- Source relevance and citation correctness evaluation.
-- Evaluation of contradictory and partially supported information.
-- Regression testing across previously supported scenarios.
-- Performance and external API usage measurements.
-- Evaluation results and known limitations documented by version.
-
-## Future Development — User Accounts and Access Management (Version 2.0)
-
-Multi-user functionality is planned only after Version 1.1 requirements have been implemented, tested, and validated.
-
-Planned capabilities:
-
-- User registration and login.
-- Secure logout and session management.
-- Personal document libraries.
-- Document ownership and user-specific question history.
-- Server-side authentication and authorization.
-- Data isolation between users.
-- Secure password hashing and storage.
-- Database-backed user and document management.
-- Automated authentication, authorization, and data-isolation tests.
-
-## Technology Stack
-
-- **Runtime:** Node.js 24+
-- **Language:** TypeScript
-- **Backend:** Express
-- **Frontend:** React, Vite
-- **AI:** Google Gemini API and embedding models
-- **Document processing:** `pdf-parse`, `mammoth`, `yauzl`
-- **Uploads:** Multer
-- **Testing:** Vitest, Supertest, React Testing Library, JSZip
-
-## Architecture
-
-### Project Structure
-
-```text
-ai-learning-project/
-├── client/                  # React and Vite frontend
-├── server/                  # Express backend
-│   └── src/
-│       ├── scripts/         # Retrieval and answer evaluation
-│       ├── services/        # Document, AI, and retrieval services
-│       ├── app.ts           # API application
-│       ├── app.test.ts      # API tests
-│       ├── index.ts
-│       └── server.ts        # Server entry point
-├── data/                    # Local document storage (runtime)
-├── docs/                    # Project documentation
-├── package.json
-├── package-lock.json
-└── README.md
-```
-
-### Application Workflow
-
-1. **Upload:** The frontend sends a supported document to the backend.
-2. **Validation and extraction:** The backend validates the file and extracts its text using the appropriate parser.
-3. **Chunking and embeddings:** Extracted text is divided into overlapping chunks and converted into embeddings.
-4. **Storage:** Indexed chunks, embeddings, document metadata, and question history are persisted in local JSON storage.
-5. **Retrieval:** A user's question is compared semantically with the indexed document chunks.
-6. **Context selection:** The most relevant retrieved chunks are selected as the context for answer generation, without automatically adding adjacent chunks.
-7. **Answer generation:** The retrieved context is sent to Gemini to generate a document-grounded answer.
-8. **Sources:** The API returns the answer with relevant source passages and similarity scores.
-9. **History:** Questions, answers, sources, and timestamps are saved per document.
-10. **Deletion:** Deleting a document removes its associated data from the local document store.
-11. **Evaluation:** Separate retrieval and answer evaluation pipelines measure retrieval quality and generated answer quality.
-
-## API Endpoints
-
-| Method | Endpoint                             | Description                                      |
-| ------ | ------------------------------------ | ------------------------------------------------ |
-| GET    | `/api/health`                        | Check server status                              |
-| GET    | `/api/documents`                     | List indexed documents                           |
-| GET    | `/api/documents/:documentId/history` | Retrieve document question history               |
-| POST   | `/api/documents/summary`             | Summarize submitted text                         |
-| POST   | `/api/documents/upload`              | Upload a supported document and return a summary |
-| POST   | `/api/documents/index`               | Extract, chunk, embed, and persist a document    |
-| POST   | `/api/documents/search`              | Search a new or indexed document                 |
-| POST   | `/api/documents/ask`                 | Answer a question using RAG                      |
-| DELETE | `/api/documents/:documentId`         | Delete an indexed document and its history       |
-
-### API Notes
-
-- Upload and indexing endpoints accept multipart form data using a `file` field.
-- The search endpoint accepts a query and either a file or an existing `documentId`.
-- The ask endpoint accepts JSON containing `documentId` and `question`.
-- The maximum uploaded file size is 5 MB.
-- Supported formats are PDF, TXT, Markdown, and DOCX.
-- Question history is stored per document and persists across application restarts.
-- Each document retains up to 50 question-and-answer entries.
-- Replacing a document preserves its existing question history.
-- Deleting a document also deletes its associated history.
+I used Claude Code as a development assistant for planning, writing code, and reviewing changes. I approved each step, and changes were checked with automated tests.
 
 ## Getting Started
 
-### Prerequisites
+You need [Node.js](https://nodejs.org/) 24 or later and a [Google Gemini API key](https://aistudio.google.com/apikey).
 
-- Node.js 24 or later
-- npm
-- A Google Gemini API key
-
-### 1. Install Dependencies
-
-From the repository root:
+**1. Install the dependencies**
 
 ```bash
 npm install
 npm --prefix client install
 ```
 
-### 2. Configure Environment Variables
+**2. Add your API key**
 
-Create a `.env` file in the repository root:
+Create a file named `.env` in the project folder:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
 ```
 
-Do not commit `.env` or expose your API key.
+Keep this file private. It is already excluded from Git.
 
-The document store can optionally be configured using:
-
-```env
-DOCUMENT_STORE_PATH=./data/documents.json
-```
-
-### 3. Start the Backend
-
-From the repository root:
+**3. Start the server**
 
 ```bash
 npm run dev
 ```
 
-The backend runs on port `3000`.
-
-Check server status:
-
-`http://localhost:3000/api/health`
-
-### 4. Start the Frontend
-
-Open a second terminal from the repository root:
+**4. Start the app in a second terminal**
 
 ```bash
 npm --prefix client run dev
 ```
 
-Open the local URL printed by Vite.
+Open the address that Vite prints, usually `http://localhost:5173`.
 
-## Testing and Validation
+## How It Works
 
-The project includes automated backend and frontend tests.
-
-### Backend Tests
-
-```bash
-npm test
+```mermaid
+flowchart LR
+  A[Upload] --> B[Extract text]
+  B --> C[Split into chunks]
+  C --> D[Create embeddings]
+  D --> E[(Local JSON file)]
+  Q[Question] --> F[Find closest chunks]
+  E --> F
+  F --> G[Gemini writes an answer]
+  G --> H[Answer and sources]
 ```
 
-### Frontend Tests
+1. The server checks the file and extracts its text, including page, heading, or row locations.
+2. The text is split into overlapping chunks, and each chunk gets an embedding: a list of numbers that represents its meaning.
+3. A question is compared with every chunk. The best match is always used, with up to two more chunks that score within 0.1 of it.
+4. Gemini receives only those chunks and writes an answer based on them.
 
-```bash
-npm --prefix client test
+## Technology
+
+| Area               | Tools                                                              |
+| ------------------ | ------------------------------------------------------------------ |
+| Frontend           | React, TypeScript, Vite                                            |
+| Backend            | Node.js, Express, TypeScript                                       |
+| AI                 | Google Gemini for text and embeddings                              |
+| Document reading   | `pdf-parse`, `mammoth`, `csv-parse`, `read-excel-file`, `yauzl`    |
+| Testing            | Vitest, React Testing Library, Supertest, Playwright               |
+
+```text
+client/        React app
+server/src/    Express API, document services, and evaluation scripts
+e2e/           Browser tests
+docs/          System specification (Hebrew)
+data/          Saved documents, created when the server runs
 ```
 
-### End-to-End Tests
+## Quality
 
-Runs the app in a browser with simulated AI services, so no API key is needed:
+### Automated Tests
 
-```bash
-npm run test:e2e
-```
+| Tests   | Passed | Command                    |
+| ------- | -----: | -------------------------- |
+| Server  |    337 | `npm test`                 |
+| Client  |     76 | `npm --prefix client test` |
+| Browser |      5 | `npm run test:e2e`         |
 
-> **Windows:** open the terminal with an uppercase drive letter (`C:\...`, not `c:\...`). With a lowercase drive letter, the tests fail to run.
+All of these use simulated AI services, so they need no API key. Before the first browser test, run `npx playwright install chromium`.
 
-### TypeScript and Build Validation
+To check types, code style, and the production build:
 
 ```bash
 npm run typecheck:server
+npm --prefix client run lint
 npm --prefix client run build
 ```
 
-### Latest Recorded Automated Test Results
+> **Windows:** open the terminal with an uppercase drive letter (`C:\`, not `c:\`). Otherwise the tests fail to start.
 
-- **Backend:** 181 tests passed.
-- **Frontend:** 33 tests passed.
-- **Total:** 214 tests passed across 16 test files.
-
-All tests passed in the latest validation run, with no failed tests.
-
-### Manual Validation
-
-The following scenarios have been manually tested:
-
-- PDF and DOCX document uploads.
-- Document indexing and display in the saved-document library.
-- Document deletion.
-- Hebrew and English question answering.
-- Cross-lingual retrieval: Tested Hebrew queries against English documents and vice versa. Basic functionality is implemented, but retrieval results are not yet consistently accurate.
-- Question history persistence after browser refresh.
-- Retrieval of previous answers and source passages.
-- Question-history isolation between documents.
-- Preservation of history when replacing a document.
-- Removal of history when deleting a document.
-
-Manual testing does not replace automated end-to-end tests.
-
-## Evaluation
-
-### Retrieval Evaluation
-
-Run:
-
-```bash
-npm run evaluate:retrieval
-```
-
-The retrieval evaluation pipeline measures:
-
-- Recall@K
-- Precision@K
-- Unanswerable False Positive Rate
-
-It supports configurable Top-K values and reports retrieved chunk indexes and similarity scores.
-
-The current synthetic dataset is intended for controlled evaluation and should not be treated as a representative benchmark of general retrieval quality.
-
-#### Latest Recorded Retrieval Evaluation Results
-
-The retrieval evaluation was executed using real Gemini embeddings.
-
-- **Evaluation dataset:** 10 document chunks and 23 evaluation cases.
-- **Top-K:** 10.
-- **Similarity thresholds tested:** 0.62, 0.65, 0.70, 0.75, 0.80, and 0.85.
-- **Production retrieval threshold:** 0.62.
-
-| Threshold | Answerable Recall | Answerable Precision | Unanswerable FPR |
-| --------- | ----------------: | -------------------: | ---------------: |
-| 0.62      |           100.00% |               34.71% |          100.00% |
-| 0.65      |           100.00% |               52.50% |           66.67% |
-| 0.70      |           100.00% |               89.17% |           66.67% |
-| 0.75      |            82.50% |               85.00% |           33.33% |
-| 0.80      |            65.00% |               65.00% |            0.00% |
-| 0.85      |            45.00% |               45.00% |            0.00% |
-
-The results demonstrate a trade-off between retrieving relevant information and rejecting unsupported questions. At a threshold of 0.70, the evaluation achieved 100% answerable recall and 89.17% precision, while the unanswerable false positive rate remained 66.67%.
-
-A higher threshold reduced false positives but also reduced the retrieval of relevant chunks. Based on the current limited dataset, the production threshold remains 0.62 rather than changing it based on a small evaluation sample.
-
-These results are based on a small synthetic dataset and do not represent a general benchmark of retrieval quality.
-
-#### Context Expansion Evaluation
-
-Context expansion was also evaluated separately to measure whether adding neighboring chunks improves the retrieved context.
-
-The comparison showed that context expansion reduced precision at every tested threshold, while recall remained unchanged at most thresholds.
-
-At a threshold of 0.70:
-
-| Metric               | Direct Retrieval | Expanded Context |
-| -------------------- | ---------------: | ---------------: |
-| Answerable Recall    |          100.00% |          100.00% |
-| Answerable Precision |           89.17% |           35.88% |
-| Unanswerable FPR     |           66.67% |           66.67% |
-
-Focused case analysis also showed that automatically adding neighboring chunks could introduce unrelated content.
-
-For this reason, the production Q&A workflow uses the directly retrieved chunks without automatic context expansion. The context expansion utility remains available for evaluation experiments.
-
-These findings are specific to the current evaluation dataset and require validation with larger and more representative datasets.
-
-### Answer Evaluation
-
-Run:
+### Answer Quality
 
 ```bash
 npm run evaluate:answers
 ```
 
-The current real-API evaluation runs four selected cases from the answer evaluation dataset.
+This asks Gemini 14 questions about four sample documents. They include questions in one language about a document in the other, questions with no answer in the document, and a document that tries to give the AI malicious instructions.
 
-It uses Google Gemini embeddings and answer generation to measure:
+**Latest result: 14 of 14 correct.** The sample is small and synthetic, so this is a check against known cases and not a general measure of accuracy.
 
-- Answer accuracy
-- Expected-fact coverage
-- Abstention accuracy
+### Finding the Right Chunks
 
-A valid `GEMINI_API_KEY` is required. This evaluation makes external API calls and may consume API quota.
+```bash
+npm run evaluate:retrieval
+```
 
-The selected cases are configured in `server/src/scripts/evaluateAnswers.ts`.
+This measures search results on 23 questions at different similarity thresholds. No fixed threshold separated questions with an answer from questions without one, so question answering uses the distance from the best match instead. On the 20 questions that have an answer, unrelated chunks dropped from 34 to 3, and no relevant chunk was lost.
 
-#### Latest Recorded Answer Evaluation Results
+### Speed
 
-The real-API answer evaluation was executed using four selected cases.
+```bash
+npm run measure:timings
+```
 
-| Metric              |  Result |
-| ------------------- | ------: |
-| Total cases         |       4 |
-| Correct answers     |       4 |
-| Incorrect answers   |       0 |
-| Answer accuracy     | 100.00% |
-| Fact coverage       | 100.00% |
-| Abstention accuracy | 100.00% |
+Results from one run:
 
-All four selected cases passed, including two unanswerable questions where the system correctly abstained from answering.
+| Step                              |        Time |
+| --------------------------------- | ----------: |
+| Read and split 100,000 characters |     < 0.01s |
+| Prepare 10 chunks for search      |       2.05s |
+| Summarize 10 chunks               |       4.04s |
+| Search                            | 0.44–0.52s  |
+| Write an answer                   | 0.70–5.88s  |
 
-These results demonstrate successful performance on the selected evaluation cases but should not be interpreted as a general measure of answer quality. A larger and more representative dataset is required for broader validation.
+The three commands in the last sections call the real Gemini API and use your quota.
 
-### Advanced Question Answering Evaluation — Planned
+## API
 
-Future evaluation will cover:
+| Method | Endpoint                             | Description                               |
+| ------ | ------------------------------------ | ----------------------------------------- |
+| GET    | `/api/health`                        | Check that the server is running          |
+| GET    | `/api/documents`                     | List saved documents                      |
+| GET    | `/api/documents/:documentId`         | Get the details of a document             |
+| DELETE | `/api/documents/:documentId`         | Delete a document and its history         |
+| GET    | `/api/documents/:documentId/history` | Get the question history of a document    |
+| POST   | `/api/documents/:documentId/summary` | Summarize a saved document                |
+| POST   | `/api/documents/index`               | Upload, process, and save a document      |
+| POST   | `/api/documents/ask`                 | Ask a question about a saved document     |
+| POST   | `/api/documents/search`              | Search a saved document or uploaded file  |
+| POST   | `/api/documents/upload`              | Summarize an uploaded file, without saving |
+| POST   | `/api/documents/summary`             | Summarize text                            |
 
-- Cross-lingual questions.
-- Paraphrased and indirect questions.
-- Entity-based and exact-information questions.
-- Multi-passage reasoning.
-- Context-dependent follow-up questions.
-- Contradictory and partially supported information.
-- Unanswerable questions.
+File uploads use multipart form data with a field named `file`. The ask endpoint accepts JSON with `documentId` and `question`.
 
-Additional evaluation will measure retrieval relevance, answer faithfulness, source correctness, abstention accuracy, latency, and external API usage.
+## Privacy and Security
 
-Changes to chunking, embeddings, retrieval, reranking, or prompts will be evaluated against a consistent dataset to identify regressions.
+- Documents, embeddings, and question history are saved on your computer, in `data/documents.json`. The original file is not saved.
+- **Document text and questions are sent to Google Gemini** for processing. Consider this before uploading sensitive documents.
+- Deleting a document also deletes its question history.
+- Files are checked before they are read. Damaged, password-protected, and oversized files are rejected.
+- Document content is treated as untrusted, to reduce the risk of hidden instructions affecting an answer.
+- There are no user accounts. The app is meant for one person on a local computer, not for public hosting.
 
-## Storage, Security, and Limitations
+To save the data somewhere else, set `DOCUMENT_STORE_PATH` in `.env` to a full file path.
 
-- Indexed documents, including their chunks and embeddings, are persisted in `data/documents.json` by default.
-- `DOCUMENT_STORE_PATH` can be used to configure a different storage-file path.
-- Local JSON storage is intended for the current single-user project scope, not as a production database.
-- Uploaded files are processed in memory rather than stored as separate uploaded files.
-- File uploads are limited to 5 MB.
-- Supported file types are validated by file extension and MIME type.
-- PDF files are validated by their file signature and rejected if they are invalid, password-protected, or contain no extractable text.
-- TXT and MD files are decoded using strict UTF-8 validation.
-- DOCX files undergo ZIP archive validation before text extraction, including limits on the number of entries, individual and total decompressed sizes, path validation, and encryption checks.
-- Empty or invalid documents are rejected.
-- Authentication and user-level access control are not currently implemented.
-- Scanned PDFs requiring OCR are not currently supported.
-- DOCX extraction focuses on text and does not preserve the complete original document formatting.
-- The frontend does not yet expose every backend capability; summarization and semantic search are available through the API.
-- Retrieval quality depends on document content, chunking, embeddings, and similarity thresholds.
-- Current retrieval evaluation uses a limited synthetic dataset of 10 chunks and 23 cases; it does not represent all real-world document types and question patterns.
-- The current threshold evaluation shows a trade-off between retrieval recall, precision, and rejection of unanswerable questions. The production threshold has not yet been changed based on these limited results.
-- Context expansion can introduce unrelated neighboring chunks and reduce retrieval precision. It is therefore not used automatically in the production Q&A workflow.
-- Real-API answer evaluation currently covers only four selected cases.
-- Answer evaluation uses expected-fact matching and does not fully measure semantic correctness or answer faithfulness.
-- Advanced paraphrase understanding, indirect questions, multi-passage reasoning, and contextual follow-ups require further implementation and evaluation.
-- Rate limiting is not currently implemented because the application is intended for local development. It should be implemented before public deployment to protect AI-consuming endpoints from excessive requests and unexpected API costs.
-- Automatic backups and a documented retention policy remain areas for further hardening.
+## Limits
 
-## Project Roadmap
+| Limit                         |             Value |
+| ----------------------------- | ----------------: |
+| File size                     |              5 MB |
+| Text per document             | 100,000 characters |
+| Question or search length     |  2,000 characters |
+| AI requests                   |     30 per minute |
+| Saved questions per document  |                50 |
 
-**Version 1.1 — Current Development**
+Known limitations:
 
-Complete the existing single-user document intelligence workflow, strengthen validation and security, expand automated end-to-end testing, and improve answer quality using representative evaluation datasets.
+- Scanned PDFs without a text layer are not supported.
+- In CSV and Excel files, the first row with content is treated as the header, even if it is a title above the table.
+- Excel error values such as `#N/A` are skipped, and cells that contain only a time also show a date from 1899.
+- CSV files must use UTF-8 or Windows-1255 (Hebrew) encoding.
+- In a long document, a general question such as "Whose resume is this?" may miss a detail that appears only at the beginning.
+- Documents saved by an earlier version show no source location until they are uploaded again.
 
-**Version 2.0 — Planned**
+## Roadmap
 
-Introduce user accounts, authentication, authorization, document ownership, and user-specific data isolation after Version 1.1 acceptance criteria have been validated.
+- **Version 1.1 (current):** complete the documentation and the final review against the specification.
+- **Version 2.0 (planned):** user accounts, private document libraries, and a database.
+- **Ideas for later:** text recognition for scanned documents, follow-up questions, and combined keyword and meaning-based search.
 
 ## License
 
-This project is licensed under the ISC License. See the [LICENSE](LICENSE) file for the full license text.
-
-## Project Documentation
-
-The `docs/` directory contains the Hebrew system specification, documenting requirements, architecture, API design, security considerations, testing strategy, and the development roadmap.
+Released under the [ISC License](LICENSE).
