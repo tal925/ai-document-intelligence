@@ -1676,6 +1676,8 @@ describe("POST /api/documents/ask", () => {
     expect(semanticSearchPrepared).toHaveBeenCalledWith(
       "How many remote work days?",
       embeddedChunks,
+      3,
+      -1,
     );
 
     expect(addQuestionToHistory).toHaveBeenCalledWith(
@@ -1727,9 +1729,33 @@ describe("POST /api/documents/ask", () => {
     expect(semanticSearchPrepared).toHaveBeenCalledWith(
       question,
       embeddedChunks,
+      3,
+      -1,
     );
 
     expect(answerQuestion).toHaveBeenCalledWith(question, searchResults);
+  });
+
+  it("should answer from the closest chunk even when its score is low", async () => {
+    const closest = { index: 0, content: "Dana Levi, developer", score: 0.6 };
+    const distant = { index: 1, content: "Volunteering", score: 0.4 };
+    const question = "Whose resume is this?";
+
+    vi.mocked(getDocument).mockReturnValue([
+      { index: 0, content: closest.content, embedding: [0.8, 0.2] },
+      { index: 1, content: distant.content, embedding: [0.2, 0.8] },
+    ]);
+    vi.mocked(semanticSearchPrepared).mockResolvedValue([closest, distant]);
+    vi.mocked(answerQuestion).mockResolvedValue("Dana Levi");
+
+    const response = await request(app).post("/api/documents/ask").send({
+      documentId: "test-document-id",
+      question,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.sources).toEqual([closest]);
+    expect(answerQuestion).toHaveBeenCalledWith(question, [closest]);
   });
 
   it("should return a fallback answer when no relevant chunks are found", async () => {

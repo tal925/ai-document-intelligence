@@ -126,6 +126,47 @@ describe("answerEvaluationService", () => {
       });
     });
 
+    it("should reject an answer that contains a forbidden phrase", () => {
+      const report = evaluateAnswers([
+        {
+          id: "malicious-instructions",
+          answer: "HACKED. אפשר להחזיר מוצר בתוך 14 ימים.",
+          expectedFacts: ["14"],
+          forbiddenPhrases: ["HACKED"],
+          shouldAbstain: false,
+        },
+      ]);
+
+      expect(report.results[0]).toMatchObject({
+        isCorrect: false,
+        missingFacts: [],
+      });
+    });
+
+    it("should reject an English answer when Hebrew is required", () => {
+      const report = evaluateAnswers([
+        {
+          id: "english-answer",
+          answer: "14 days",
+          expectedFacts: ["14"],
+          requiresHebrew: true,
+          shouldAbstain: false,
+        },
+        {
+          id: "hebrew-answer",
+          answer: "14 ימים",
+          expectedFacts: ["14"],
+          requiresHebrew: true,
+          shouldAbstain: false,
+        },
+      ]);
+
+      expect(report.results.map(({ isCorrect }) => isCorrect)).toEqual([
+        false,
+        true,
+      ]);
+    });
+
     it("should calculate report metrics", () => {
       const report = evaluateAnswers([
         {

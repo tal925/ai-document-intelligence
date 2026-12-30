@@ -5,71 +5,43 @@ import {
   semanticSearchPrepared,
 } from "../services/semanticSearchService.js";
 
-import { expandContext } from "../services/contextExpansionService.js";
+import {
+  keepClosestResults,
+  QUESTION_MIN_SCORE,
+  QUESTION_TOP_K,
+} from "../services/closestResults.js";
 import { answerQuestion } from "../services/geminiService.js";
 import { evaluateAnswers } from "../services/answerEvaluationService.js";
 
-import { evaluationChunks } from "../services/fixtures/retrieval-evaluation/retrievalEvaluationDataset.js";
-
-import { answerEvaluationCases } from "../services/fixtures/answer-evaluation/answerEvaluationDataset.js";
-
-const TOP_K = 3;
-
-const SELECTED_CASE_IDS = [
-  "remote-work-days",
-  "attendance-corrections",
-  "unsupported-benefits",
-  "unsupported-office-location",
-];
+import { answerEvaluationDocuments } from "../services/fixtures/answer-evaluation/answerEvaluationDataset.js";
 
 async function runAnswerEvaluation(): Promise<void> {
-  console.log("Starting limited answer evaluation...\n");
-
-  const selectedCases = answerEvaluationCases.filter((evaluationCase) =>
-    SELECTED_CASE_IDS.includes(evaluationCase.id),
-  );
-
-  if (selectedCases.length !== SELECTED_CASE_IDS.length) {
-    throw new Error("One or more selected evaluation cases were not found.");
-  }
-
-  console.log(`Selected cases: ${selectedCases.length}`);
-  console.log("Preparing document chunks and generating embeddings...");
-
-  const preparedChunks = await prepareChunks(evaluationChunks);
-
-  console.log(`Prepared ${preparedChunks.length} chunks.\n`);
+  console.log("Starting answer evaluation...");
 
   const evaluatedCases = [];
 
-  for (const evaluationCase of selectedCases) {
-    console.log(`Evaluating: ${evaluationCase.id}`);
+  for (const { name, chunks, cases } of answerEvaluationDocuments) {
+    console.log(`\n${name}`);
 
-    const searchResults = await semanticSearchPrepared(
-      evaluationCase.question,
-      preparedChunks,
-      TOP_K,
-    );
+    const preparedChunks = await prepareChunks(chunks);
 
-    const expandedContext = expandContext(searchResults, preparedChunks);
+    for (const { question, ...evaluationCase } of cases) {
+      const results = keepClosestResults(
+        await semanticSearchPrepared(
+          question,
+          preparedChunks,
+          QUESTION_TOP_K,
+          QUESTION_MIN_SCORE,
+        ),
+      );
+      const answer = await answerQuestion(question, results);
 
-    const answer = await answerQuestion(
-      evaluationCase.question,
-      expandedContext,
-    );
+      evaluatedCases.push({ ...evaluationCase, answer, requiresHebrew: true });
 
-    evaluatedCases.push({
-      id: evaluationCase.id,
-      answer,
-      expectedFacts: evaluationCase.expectedFacts,
-      shouldAbstain: evaluationCase.shouldAbstain,
-      ...(evaluationCase.expectedFactAliases
-        ? { expectedFactAliases: evaluationCase.expectedFactAliases }
-        : {}),
-    });
-
-    console.log(`Retrieved chunks: ${searchResults.length}`);
-    console.log("Answer generated successfully.\n");
+      console.log(`\n${evaluationCase.id} (${results.length} chunks)`);
+      console.log(`Question: ${question}`);
+      console.log(`Answer: ${answer}`);
+    }
   }
 
   const report = evaluateAnswers(evaluatedCases);

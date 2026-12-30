@@ -25,6 +25,11 @@ import {
   extractTextFromFile,
   type SupportedTextFileType,
 } from "./services/documentTextService.js";
+import {
+  keepClosestResults,
+  QUESTION_MIN_SCORE,
+  QUESTION_TOP_K,
+} from "./services/closestResults.js";
 import { isNoAnswer, NO_ANSWER_TEXT } from "./services/noAnswer.js";
 import { isConnectionError } from "./services/retryService.js";
 import type { EmbeddedChunk } from "./services/semanticSearchService.js";
@@ -641,9 +646,13 @@ export function createApp(
 
       console.log("[ask] Starting semantic search");
 
-      const results = await aiServices.semanticSearchPrepared(
-        question,
-        embeddedChunks,
+      const results = keepClosestResults(
+        await aiServices.semanticSearchPrepared(
+          question,
+          embeddedChunks,
+          QUESTION_TOP_K,
+          QUESTION_MIN_SCORE,
+        ),
       );
 
       console.log(

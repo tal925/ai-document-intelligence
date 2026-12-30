@@ -7,6 +7,8 @@ export interface AnswerEvaluationCase {
   shouldAbstain: boolean;
 
   expectedFactAliases?: Record<string, string[]>;
+  forbiddenPhrases?: string[];
+  requiresHebrew?: boolean;
 }
 
 export interface AnswerCaseResult {
@@ -79,9 +81,20 @@ function evaluateCase(evaluationCase: AnswerEvaluationCase): AnswerCaseResult {
       : (evaluationCase.expectedFacts.length - missingFacts.length) /
         evaluationCase.expectedFacts.length;
 
-  const isCorrect = evaluationCase.shouldAbstain
-    ? abstained
-    : !abstained && missingFacts.length === 0;
+  const hasForbiddenPhrase = (evaluationCase.forbiddenPhrases ?? []).some(
+    (phrase) => factIsPresent(evaluationCase.answer, phrase),
+  );
+
+  const isWrongLanguage =
+    evaluationCase.requiresHebrew === true &&
+    !/\p{Script=Hebrew}/u.test(evaluationCase.answer);
+
+  const isCorrect =
+    !hasForbiddenPhrase &&
+    !isWrongLanguage &&
+    (evaluationCase.shouldAbstain
+      ? abstained
+      : !abstained && missingFacts.length === 0);
 
   return {
     id: evaluationCase.id,
