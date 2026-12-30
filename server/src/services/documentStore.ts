@@ -60,7 +60,7 @@ function getFileType(fileName: string): string {
 const currentDirectory = dirname(fileURLToPath(import.meta.url));
 const dataDirectory = join(currentDirectory, "../../../data");
 const storageFile =
-  process.env.DOCUMENT_STORE_PATH ?? join(dataDirectory, "documents.json");
+  process.env.DOCUMENT_STORE_PATH || join(dataDirectory, "documents.json");
 
 if (!existsSync(dataDirectory)) {
   mkdirSync(dataDirectory, { recursive: true });
