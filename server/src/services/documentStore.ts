@@ -37,6 +37,8 @@ export interface StoredDocument extends DocumentDetails {
 }
 
 const MAX_HISTORY_ITEMS = 50;
+const RENAME_RETRIES = 5;
+const LOCKED_FILE_ERRORS = ["EPERM", "EACCES", "EBUSY"];
 
 const DOCUMENT_STATUSES: readonly unknown[] = [
   "pending",
@@ -155,7 +157,29 @@ function writeDocuments(documents: Record<string, StoredDocument>): void {
   const temporaryFile = `${storageFile}.tmp`;
 
   writeFileSync(temporaryFile, JSON.stringify(documents, null, 2), "utf-8");
-  renameSync(temporaryFile, storageFile);
+  replaceStorageFile(temporaryFile);
+}
+
+function replaceStorageFile(temporaryFile: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(temporaryFile, storageFile);
+      return;
+    } catch (error) {
+      const { code = "" } = error as NodeJS.ErrnoException;
+
+      if (attempt > RENAME_RETRIES || !LOCKED_FILE_ERRORS.includes(code)) {
+        throw error;
+      }
+
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        attempt * 20,
+      );
+    }
+  }
 }
 
 export function createDocument(
