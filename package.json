@@ -10,6 +10,7 @@
     "test:e2e": "playwright test",
     "evaluate:retrieval": "tsx server/src/scripts/evaluateRetrieval.ts",
     "evaluate:answers": "tsx server/src/scripts/evaluateAnswers.ts",
+    "measure:timings": "tsx server/src/scripts/measureTimings.ts",
     "typecheck:server": "tsc --project server/tsconfig.json"
   },
   "keywords": [],
