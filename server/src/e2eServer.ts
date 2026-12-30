@@ -15,7 +15,7 @@ const [{ createApp }, { e2eAiServices }] = await Promise.all([
 
 const app = createApp(e2eAiServices);
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, "127.0.0.1", () => {
   console.log(`E2E test server is running on port ${PORT}`);
 });
 

@@ -2,7 +2,7 @@
 import { defineConfig } from "vite";
 
 const apiTarget =
-  process.env.E2E_API_TARGET ?? "http://localhost:3000";
+  process.env.E2E_API_TARGET ?? "http://127.0.0.1:3000";
 
 export default defineConfig({
   plugins: [react()],

@@ -3,7 +3,7 @@ import { failInterruptedDocuments } from "./services/documentStore.js";
 
 const PORT = 3000;
 
-app.listen(PORT, (error?: Error) => {
+app.listen(PORT, "127.0.0.1", (error?: Error) => {
   if (error) throw error;
 
   failInterruptedDocuments();
