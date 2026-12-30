@@ -4,7 +4,8 @@ import request from "supertest";
 import { createApp, handleUnhandledError } from "./app.js";
 import { summarizeDocument, answerQuestion } from "./services/geminiService.js";
 import { extractTextFromPdf } from "./services/pdfService.js";
-import { chunkText } from "./services/chunkingService.js";
+import { chunkDocument } from "./services/chunkingService.js";
+import { buildDocument } from "./services/documentSections.js";
 import {
   prepareChunks,
   semanticSearch,
@@ -39,7 +40,7 @@ vi.mock("./services/pdfService.js", () => ({
 // Replace text chunking with a predictable mock.
 vi.mock("./services/chunkingService.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./services/chunkingService.js")>()),
-  chunkText: vi.fn(),
+  chunkDocument: vi.fn(),
 }));
 
 // Replace semantic search and embedding preparation with mocks.
@@ -72,10 +73,14 @@ vi.mock("./services/documentTextService.js", () => ({
 // Use a high rate limit because these tests share one app.
 const app = createApp(undefined, 1_000);
 
+const textDocument = (text: string) => buildDocument([{ text }]);
+
 beforeEach(() => {
   vi.resetAllMocks();
 
-  vi.mocked(chunkText).mockImplementation((content) => [{ index: 0, content }]);
+  vi.mocked(chunkDocument).mockImplementation(({ text }) => [
+    { index: 0, content: text },
+  ]);
 
   vi.mocked(getDocument).mockReturnValue(undefined);
   vi.mocked(getDocumentStatus).mockReturnValue("completed");
@@ -676,7 +681,9 @@ describe("POST /api/documents/upload", () => {
   );
 
   it("should summarize a PDF successfully", async () => {
-    vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document");
+    vi.mocked(extractTextFromPdf).mockResolvedValue(
+      textDocument("A valid PDF document"),
+    );
     vi.mocked(summarizeDocument).mockResolvedValue("PDF summary");
 
     const response = await request(app)
@@ -693,12 +700,16 @@ describe("POST /api/documents/upload", () => {
     });
 
     expect(extractTextFromPdf).toHaveBeenCalledOnce();
-    expect(chunkText).toHaveBeenCalledWith("A valid PDF document");
+    expect(chunkDocument).toHaveBeenCalledWith(
+      textDocument("A valid PDF document"),
+    );
     expect(summarizeDocument).toHaveBeenCalledWith("A valid PDF document");
   });
 
   it("should summarize a TXT file successfully", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("Text file content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("Text file content"),
+    );
     vi.mocked(summarizeDocument).mockResolvedValue("TXT summary");
 
     const fileBuffer = Buffer.from("Text file content");
@@ -721,7 +732,9 @@ describe("POST /api/documents/upload", () => {
   });
 
   it("should return 413 when extracted document text exceeds 100,000 characters", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_001));
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("a".repeat(100_001)),
+    );
 
     const response = await request(app)
       .post("/api/documents/upload")
@@ -742,7 +755,7 @@ describe("POST /api/documents/upload", () => {
 
   it("should summarize a Markdown file successfully", async () => {
     vi.mocked(extractTextFromFile).mockResolvedValue(
-      "# Document\nMarkdown content",
+      textDocument("# Document\nMarkdown content"),
     );
     vi.mocked(summarizeDocument).mockResolvedValue("Markdown summary");
 
@@ -765,7 +778,9 @@ describe("POST /api/documents/upload", () => {
   });
 
   it("should summarize a DOCX file successfully", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("DOCX document content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("DOCX document content"),
+    );
     vi.mocked(summarizeDocument).mockResolvedValue("DOCX summary");
 
     const fileBuffer = Buffer.from("fake DOCX content");
@@ -949,7 +964,7 @@ describe("POST /api/documents/search", () => {
 
   it("should return search results when the request is valid", async () => {
     vi.mocked(extractTextFromPdf).mockResolvedValue(
-      "Employees can work from home two days a week.",
+      textDocument("Employees can work from home two days a week."),
     );
 
     vi.mocked(semanticSearch).mockResolvedValue([
@@ -1076,7 +1091,7 @@ describe("POST /api/documents/index", () => {
     ];
 
     vi.mocked(extractTextFromPdf).mockResolvedValue(
-      "Employees can work from home two days a week.",
+      textDocument("Employees can work from home two days a week."),
     );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(createDocument).mockReturnValue("test-document-id");
@@ -1123,7 +1138,9 @@ describe("POST /api/documents/index", () => {
 
     const hebrewFileName = "תמר לב - פיתוח תוכנה.pdf";
 
-    vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document.");
+    vi.mocked(extractTextFromPdf).mockResolvedValue(
+      textDocument("A valid PDF document."),
+    );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(createDocument).mockReturnValue("hebrew-document-id");
 
@@ -1154,7 +1171,9 @@ describe("POST /api/documents/index", () => {
       },
     ];
 
-    vi.mocked(extractTextFromFile).mockResolvedValue("Text document content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("Text document content"),
+    );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(createDocument).mockReturnValue("txt-document-id");
 
@@ -1183,7 +1202,7 @@ describe("POST /api/documents/index", () => {
       { index: 0, content: "New content", embedding: [0.5, 0.5] },
     ];
 
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(replaceDocument).mockReturnValue(true);
 
@@ -1207,7 +1226,7 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should not call the AI service when the document to replace is missing", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(getDocumentStatus).mockReturnValue(undefined);
 
     const response = await request(app)
@@ -1230,7 +1249,7 @@ describe("POST /api/documents/index", () => {
   it.each(["pending", "processing"] as const)(
     "should not replace a document whose status is %s",
     async (status) => {
-      vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+      vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
       vi.mocked(getDocumentStatus).mockReturnValue(status);
 
       const response = await request(app)
@@ -1249,7 +1268,7 @@ describe("POST /api/documents/index", () => {
   );
 
   it("should allow replacing a failed document", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(getDocumentStatus).mockReturnValue("failed");
     vi.mocked(prepareChunks).mockResolvedValue([]);
     vi.mocked(replaceDocument).mockReturnValue(true);
@@ -1266,7 +1285,7 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should return 404 when the document is deleted during replacement", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(prepareChunks).mockResolvedValue([]);
     vi.mocked(replaceDocument).mockReturnValue(false);
 
@@ -1283,7 +1302,7 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should keep the original error when saving the failed status fails", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(createDocument).mockReturnValue("document-123");
     vi.mocked(prepareChunks).mockRejectedValue({ status: 429 });
     vi.mocked(setDocumentStatus).mockImplementation((_id, status) => {
@@ -1303,7 +1322,7 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should keep the previous version when processing the new one fails", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("New content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("New content"));
     vi.mocked(prepareChunks).mockRejectedValue({ status: 503 });
 
     const response = await request(app)
@@ -1334,7 +1353,7 @@ describe("POST /api/documents/index", () => {
     );
 
     vi.mocked(extractTextFromFile).mockResolvedValue(
-      "# Project Overview\nMarkdown document content",
+      textDocument("# Project Overview\nMarkdown document content"),
     );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(createDocument).mockReturnValue("markdown-document-id");
@@ -1370,7 +1389,9 @@ describe("POST /api/documents/index", () => {
 
     const fileBuffer = Buffer.from("fake DOCX content");
 
-    vi.mocked(extractTextFromFile).mockResolvedValue("DOCX document content");
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("DOCX document content"),
+    );
     vi.mocked(prepareChunks).mockResolvedValue(embeddedChunks);
     vi.mocked(createDocument).mockReturnValue("docx-document-id");
 
@@ -1427,7 +1448,9 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should return 500 when preparing chunks fails", async () => {
-    vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document");
+    vi.mocked(extractTextFromPdf).mockResolvedValue(
+      textDocument("A valid PDF document"),
+    );
     vi.mocked(createDocument).mockReturnValue("test-document-id");
     vi.mocked(prepareChunks).mockRejectedValue(
       new Error("Simulated embedding failure"),
@@ -1455,7 +1478,7 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should return 404 when the document is deleted during processing", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("Text");
+    vi.mocked(extractTextFromFile).mockResolvedValue(textDocument("Text"));
     vi.mocked(prepareChunks).mockResolvedValue([]);
     vi.mocked(createDocument).mockReturnValue("test-document-id");
     vi.mocked(completeDocument).mockReturnValue(false);
@@ -1475,7 +1498,9 @@ describe("POST /api/documents/index", () => {
   });
 
   it("should return 503 when the AI service quota is exceeded", async () => {
-    vi.mocked(extractTextFromPdf).mockResolvedValue("A valid PDF document");
+    vi.mocked(extractTextFromPdf).mockResolvedValue(
+      textDocument("A valid PDF document"),
+    );
 
     vi.mocked(prepareChunks).mockRejectedValue({
       status: 429,
@@ -1724,9 +1749,15 @@ describe("POST /api/documents/ask", () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.answer).toBe(fallbackAnswer);
-    expect(response.body.sources).toEqual(searchResults);
+    expect(response.body.sources).toEqual([]);
 
     expect(answerQuestion).toHaveBeenCalledOnce();
+    expect(addQuestionToHistory).toHaveBeenCalledWith(
+      "test-document-id",
+      "What is the company's vacation policy?",
+      fallbackAnswer,
+      [],
+    );
   });
 
   it("should return 500 when answering the question fails", async () => {
@@ -1938,7 +1969,9 @@ describe("Document text length limit", () => {
   it.each(["index", "search"])(
     "should reject text over 100,000 characters in /%s before calling the AI service",
     async (route) => {
-      vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_001));
+      vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("a".repeat(100_001)),
+    );
 
       const response = await request(app)
         .post(`/api/documents/${route}`)
@@ -1960,7 +1993,9 @@ describe("Document text length limit", () => {
   );
 
   it("should index text of exactly 100,000 characters", async () => {
-    vi.mocked(extractTextFromFile).mockResolvedValue("a".repeat(100_000));
+    vi.mocked(extractTextFromFile).mockResolvedValue(
+      textDocument("a".repeat(100_000)),
+    );
     vi.mocked(prepareChunks).mockResolvedValue([]);
     vi.mocked(createDocument).mockReturnValue("document-123");
 

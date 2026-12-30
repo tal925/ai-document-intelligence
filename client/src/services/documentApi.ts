@@ -12,6 +12,9 @@ export interface DocumentSource {
   text?: string;
   score?: number;
   similarity?: number;
+  page?: number;
+  lastPage?: number;
+  heading?: string;
   [key: string]: unknown;
 }
 

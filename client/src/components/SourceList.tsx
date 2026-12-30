@@ -18,6 +18,18 @@ function getSourceScore(source: DocumentSource): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
+function getSourceLocation(t: Translate, source: DocumentSource): string {
+  const { page, lastPage, heading } = source;
+
+  if (page !== undefined) {
+    return lastPage !== undefined
+      ? t("sourcePages", { page, lastPage })
+      : t("sourcePage", { page });
+  }
+
+  return heading ? t("sourceHeading", { heading }) : "";
+}
+
 interface SourceListProps {
   t: Translate;
   // The title of each item, followed by its number.
@@ -31,12 +43,14 @@ export function SourceList({ t, label, sources }: SourceListProps) {
       {sources.map((source, index) => {
         const sourceText = getSourceText(source);
         const score = getSourceScore(source);
+        const location = getSourceLocation(t, source);
 
         return (
           <article className="source-item" key={index}>
             <div className="source-title">
               <strong>
                 {label} {index + 1}
+                {location && <bdi> · {location}</bdi>}
               </strong>
 
               {score !== undefined && (

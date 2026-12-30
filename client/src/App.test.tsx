@@ -671,6 +671,45 @@ describe("App", () => {
       );
     });
 
+    it("shows the page or heading of each passage", async () => {
+      vi.mocked(documentApi.searchDocument).mockResolvedValue({
+        success: true,
+        query: "work",
+        documentId: "doc-1",
+        results: [
+          { content: "One page.", page: 3 },
+          { content: "Two pages.", page: 3, lastPage: 4 },
+          { content: "With heading.", heading: "מבוא" },
+          { content: "Old document." },
+        ],
+      });
+      await openDocument();
+
+      submitSearch("work");
+      await screen.findByText("One page.");
+
+      const getTitles = () =>
+        screen
+          .getAllByRole("article")
+          .map((item) => item.querySelector("strong")?.textContent);
+
+      expect(getTitles()).toEqual([
+        "Passage 1 · Page 3",
+        "Passage 2 · Pages 3–4",
+        "Passage 3 · Heading: מבוא",
+        "Passage 4",
+      ]);
+
+      fireEvent.click(screen.getByRole("button", { name: "החלפה לעברית" }));
+
+      expect(getTitles()).toEqual([
+        "קטע 1 · עמוד 3",
+        "קטע 2 · עמודים 3–4",
+        "קטע 3 · כותרת: מבוא",
+        "קטע 4",
+      ]);
+    });
+
     it("explains when no passages match", async () => {
       vi.mocked(documentApi.searchDocument).mockResolvedValue({
         success: true,

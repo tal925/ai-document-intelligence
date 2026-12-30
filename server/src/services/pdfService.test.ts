@@ -51,12 +51,12 @@ describe("extractTextFromPdf", () => {
 
   it("should return trimmed text from a PDF", async () => {
     getTextMock.mockResolvedValue({
-      text: "  Extracted PDF text  \n",
+      pages: [{ text: "  Extracted PDF text  \n", num: 1 }],
     });
 
     const result = await extractTextFromPdf(Buffer.from("%PDF-1.7\nfake PDF"));
 
-    expect(result).toBe("Extracted PDF text");
+    expect(result.text).toBe("Extracted PDF text");
     expect(PDFParseMock).toHaveBeenCalledOnce();
     expect(getTextMock).toHaveBeenCalledOnce();
     expect(destroyMock).toHaveBeenCalledOnce();
@@ -64,7 +64,7 @@ describe("extractTextFromPdf", () => {
 
   it("should reject a PDF with no extractable text", async () => {
     getTextMock.mockResolvedValue({
-      text: "   \n ",
+      pages: [{ text: "   \n ", num: 1 }],
     });
 
     await expect(

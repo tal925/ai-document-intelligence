@@ -194,6 +194,22 @@ describe("semanticSearchPrepared", () => {
     expect(results[0]?.index).toBe(0);
   });
 
+  it("should keep the location and leave out the embedding", async () => {
+    mockGenerateEmbedding.mockResolvedValue([1, 0]);
+
+    const chunk = {
+      index: 0,
+      content: "Text",
+      page: 3,
+      lastPage: 4,
+      heading: "מבוא",
+    };
+
+    await expect(
+      semanticSearchPrepared("Question", [{ ...chunk, embedding: [1, 0] }]),
+    ).resolves.toEqual([{ ...chunk, score: 1 }]);
+  });
+
   it("should return results sorted by similarity score", async () => {
     const preparedChunks = [
       {

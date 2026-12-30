@@ -67,10 +67,9 @@ export async function semanticSearchPrepared(
 
   const queryEmbedding = await generateEmbedding(query);
 
-  const results: SearchResult[] = chunks.map((chunk) => ({
-    index: chunk.index,
-    content: chunk.content,
-    score: cosineSimilarity(queryEmbedding, chunk.embedding),
+  const results: SearchResult[] = chunks.map(({ embedding, ...chunk }) => ({
+    ...chunk,
+    score: cosineSimilarity(queryEmbedding, embedding),
   }));
 
   return results

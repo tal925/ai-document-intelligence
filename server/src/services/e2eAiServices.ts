@@ -53,9 +53,8 @@ export const e2eAiServices: AiServices = {
     return chunks
       .filter((chunk) => chunk.content.toLowerCase().includes(normalizedQuery))
       .slice(0, topK)
-      .map((chunk) => ({
-        index: chunk.index,
-        content: chunk.content,
+      .map(({ embedding: _embedding, ...chunk }) => ({
+        ...chunk,
         score: 0.99,
       }));
   },

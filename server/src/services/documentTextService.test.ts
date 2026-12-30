@@ -8,30 +8,113 @@ describe("extractTextFromFile", () => {
   it("should extract text from a TXT file", async () => {
     const buffer = Buffer.from("Hello world", "utf-8");
 
-    await expect(extractTextFromFile(buffer, "txt")).resolves.toBe(
-      "Hello world",
-    );
+    await expect(extractTextFromFile(buffer, "txt")).resolves.toEqual({
+      text: "Hello world",
+      sections: [{ text: "Hello world", start: 0 }],
+    });
   });
 
   it("should extract Hebrew text from a TXT file", async () => {
     const content = "שלום עולם\nזהו מסמך בדיקה";
     const buffer = Buffer.from(content, "utf-8");
 
-    await expect(extractTextFromFile(buffer, "txt")).resolves.toBe(content);
+    await expect(extractTextFromFile(buffer, "txt")).resolves.toHaveProperty(
+      "text",
+      content,
+    );
   });
 
   it("should extract Hebrew text from a Markdown file", async () => {
     const content = "# כותרת\nתוכן בעברית";
     const buffer = Buffer.from(content, "utf-8");
 
-    await expect(extractTextFromFile(buffer, "md")).resolves.toBe(content);
+    await expect(extractTextFromFile(buffer, "md")).resolves.toHaveProperty(
+      "text",
+      content,
+    );
   });
 
   it("should extract text from an English Markdown file", async () => {
     const content = "# Project Overview\nThis is a test document.";
     const buffer = Buffer.from(content, "utf-8");
 
-    await expect(extractTextFromFile(buffer, "md")).resolves.toBe(content);
+    await expect(extractTextFromFile(buffer, "md")).resolves.toHaveProperty(
+      "text",
+      content,
+    );
+  });
+
+  it("should normalize spaces and line endings in a text file", async () => {
+    const buffer = Buffer.from("# Title\r\n\r\n\r\none   two", "utf-8");
+
+    await expect(extractTextFromFile(buffer, "md")).resolves.toHaveProperty(
+      "text",
+      "# Title\n\none two",
+    );
+  });
+
+  it("should split Markdown by headings and ignore code blocks", async () => {
+    const content = [
+      "Intro",
+      "# מבוא #",
+      "Text",
+      "```bash",
+      "# not a heading",
+      "```",
+      "#hashtag",
+      "## C#",
+      "End",
+    ].join("\n");
+
+    const { sections } = await extractTextFromFile(Buffer.from(content), "md");
+
+    expect(sections.map(({ heading }) => heading)).toEqual([
+      undefined,
+      "מבוא",
+      "C#",
+    ]);
+    expect(sections[1]?.text).toContain("# not a heading");
+  });
+
+  it("should split DOCX by heading styles", async () => {
+    const relationships =
+      "http://schemas.openxmlformats.org/package/2006/relationships";
+    const officeRelationships =
+      "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const paragraph = (text: string, style = "") =>
+      `<w:p>${style && `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const zip = new JSZip();
+
+    zip.file(
+      "[Content_Types].xml",
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    );
+    zip.file(
+      "_rels/.rels",
+      `<Relationships xmlns="${relationships}"><Relationship Id="r1" Type="${officeRelationships}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    );
+    zip.file(
+      "word/_rels/document.xml.rels",
+      `<Relationships xmlns="${relationships}"><Relationship Id="r1" Type="${officeRelationships}/styles" Target="styles.xml"/></Relationships>`,
+    );
+    zip.file(
+      "word/styles.xml",
+      `<w:styles xmlns:w="${word}"><w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/></w:style></w:styles>`,
+    );
+    zip.file(
+      "word/document.xml",
+      `<w:document xmlns:w="${word}"><w:body>${paragraph("סיכום")}${paragraph("מבוא", "1")}<w:tbl><w:tr><w:tc>${paragraph("תא בטבלה")}</w:tc></w:tr></w:tbl>${paragraph("סיכום", "1")}${paragraph("סוף")}</w:body></w:document>`,
+    );
+
+    const buffer = await zip.generateAsync({ type: "nodebuffer" });
+    const { sections } = await extractTextFromFile(buffer, "docx");
+
+    expect(sections.map(({ heading, text }) => [heading, text])).toEqual([
+      [undefined, "סיכום"],
+      ["מבוא", "מבוא\n\nתא בטבלה"],
+      ["סיכום", "סיכום\n\nסוף"],
+    ]);
   });
 
   it("should reject an empty file", async () => {
@@ -47,7 +130,8 @@ describe("extractTextFromFile", () => {
       path.resolve("server/src/services/fixtures/test-document.docx"),
     );
 
-    await expect(extractTextFromFile(buffer, "docx")).resolves.toBe(
+    await expect(extractTextFromFile(buffer, "docx")).resolves.toHaveProperty(
+      "text",
       "DocuMind DOCX test content",
     );
   });
@@ -83,7 +167,10 @@ describe("extractTextFromFile", () => {
 
     const buffer = await zip.generateAsync({ type: "nodebuffer" });
 
-    await expect(extractTextFromFile(buffer, "docx")).resolves.toBe(content);
+    await expect(extractTextFromFile(buffer, "docx")).resolves.toHaveProperty(
+      "text",
+      content,
+    );
   });
 
   it("should reject a text file with invalid UTF-8 encoding", async () => {

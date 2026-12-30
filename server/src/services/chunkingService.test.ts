@@ -1,5 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { chunkText, joinChunks } from "./chunkingService.js";
+import { chunkDocument, chunkText, joinChunks } from "./chunkingService.js";
+import { buildDocument } from "./documentSections.js";
+
+describe("chunkDocument", () => {
+  it("should split like chunkText and add page numbers", () => {
+    const document = buildDocument([
+      { text: "one two", page: 1 },
+      { text: "three four", page: 2 },
+    ]);
+    const chunks = chunkDocument(document, 13, 0);
+
+    expect(chunks.map(({ index, content }) => ({ index, content }))).toEqual(
+      chunkText(document.text, 13, 0),
+    );
+    expect(chunkDocument(document)).toEqual([
+      { index: 0, content: "one two\n\nthree four", page: 1, lastPage: 2 },
+    ]);
+  });
+
+  it("should locate repeated text in the correct page", () => {
+    const chunks = chunkDocument(
+      buildDocument([
+        { text: "same", page: 1 },
+        { text: "same", page: 2 },
+        { text: "same", page: 5 },
+      ]),
+      6,
+      0,
+    );
+
+    expect(chunks.map(({ page }) => page)).toEqual([1, 2, 5]);
+  });
+
+  it("should use the heading that covers most of the chunk", () => {
+    const chunks = chunkDocument(
+      buildDocument([
+        { text: "# A", heading: "A" },
+        { text: "# B\nA much longer section", heading: "B" },
+      ]),
+    );
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]?.heading).toBe("B");
+  });
+
+  it("should not add a location when it is unknown", () => {
+    expect(chunkDocument(buildDocument([{ text: "Hello" }]))).toEqual([
+      { index: 0, content: "Hello" },
+    ]);
+  });
+});
 
 describe("joinChunks", () => {
   it.each([

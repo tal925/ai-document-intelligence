@@ -65,6 +65,9 @@ export const translations = {
     answer: "תשובה",
     sources: "מקורות רלוונטיים",
     source: "מקור",
+    sourcePage: "עמוד {page}",
+    sourcePages: "עמודים {page}–{lastPage}",
+    sourceHeading: "כותרת: {heading}",
     similarity: "מידת דמיון",
     noSources: "לא נמצאו קטעי מקור רלוונטיים לשאלה.",
     unknownSource:
@@ -175,6 +178,9 @@ export const translations = {
     answer: "Answer",
     sources: "Relevant sources",
     source: "Source",
+    sourcePage: "Page {page}",
+    sourcePages: "Pages {page}–{lastPage}",
+    sourceHeading: "Heading: {heading}",
     similarity: "Similarity",
     noSources: "No relevant source passages were found for this question.",
     unknownSource:

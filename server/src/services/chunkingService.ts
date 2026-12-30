@@ -1,5 +1,16 @@
-export interface TextChunk {
+import {
+  findLocation,
+  type ExtractedDocument,
+  type TextLocation,
+} from "./documentSections.js";
+
+export interface TextChunk extends TextLocation {
   index: number;
+  content: string;
+}
+
+interface TextPart {
+  start: number;
   content: string;
 }
 
@@ -41,6 +52,31 @@ export function chunkText(
   chunkSize: number = 1000,
   overlap: number = DEFAULT_OVERLAP,
 ): TextChunk[] {
+  return splitText(text, chunkSize, overlap).map(({ content }, index) => ({
+    index,
+    content,
+  }));
+}
+
+export function chunkDocument(
+  document: ExtractedDocument,
+  chunkSize: number = 1000,
+  overlap: number = DEFAULT_OVERLAP,
+): TextChunk[] {
+  return splitText(document.text, chunkSize, overlap).map(
+    ({ start, content }, index) => ({
+      index,
+      content,
+      ...findLocation(document.sections, start, start + content.length),
+    }),
+  );
+}
+
+function splitText(
+  text: string,
+  chunkSize: number,
+  overlap: number,
+): TextPart[] {
   // Validate chunk configuration.
   if (chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {
     throw new Error("Invalid chunk size or overlap");
@@ -53,7 +89,8 @@ export function chunkText(
     return [];
   }
 
-  const chunks: TextChunk[] = [];
+  const textStart = text.length - text.trimStart().length;
+  const parts: TextPart[] = [];
   let start = 0;
 
   while (start < normalizedText.length) {
@@ -68,11 +105,12 @@ export function chunkText(
       }
     }
 
-    const content = normalizedText.slice(start, end).trim();
+    const slice = normalizedText.slice(start, end);
+    const content = slice.trim();
 
     if (content) {
-      chunks.push({
-        index: chunks.length,
+      parts.push({
+        start: textStart + start + slice.length - slice.trimStart().length,
         content,
       });
     }
@@ -98,5 +136,5 @@ export function chunkText(
     }
   }
 
-  return chunks;
+  return parts;
 }

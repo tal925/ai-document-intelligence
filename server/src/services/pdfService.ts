@@ -4,9 +4,12 @@ import {
   FormatError,
   PasswordException,
 } from "pdf-parse";
+import { buildDocument, type ExtractedDocument } from "./documentSections.js";
 
 // Extract text from a PDF buffer
-export async function extractTextFromPdf(buffer: Buffer): Promise<string> {
+export async function extractTextFromPdf(
+  buffer: Buffer,
+): Promise<ExtractedDocument> {
   // Validate the PDF file signature before parsing.
   if (
     buffer.length < 5 ||
@@ -21,14 +24,16 @@ export async function extractTextFromPdf(buffer: Buffer): Promise<string> {
     // Disable page markers such as "-- 1 of 1 --", which would otherwise
     // be treated as document text.
     const result = await parser.getText({ pageJoiner: "" });
-    const text = result.text.trim();
+    const document = buildDocument(
+      result.pages.map(({ text, num }) => ({ text, page: num })),
+    );
 
     // Reject PDFs that contain no extractable text
-    if (!text) {
+    if (!document.text) {
       throw new Error("No extractable text found in file");
     }
 
-    return text;
+    return document;
   } catch (error) {
     if (
       error instanceof InvalidPDFException ||

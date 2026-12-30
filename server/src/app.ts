@@ -3,7 +3,8 @@ import { rateLimit } from "express-rate-limit";
 import type { AiServices } from "./services/aiServices.js";
 import multer from "multer";
 import { extractTextFromPdf } from "./services/pdfService.js";
-import { chunkText, joinChunks } from "./services/chunkingService.js";
+import { chunkDocument, joinChunks } from "./services/chunkingService.js";
+import type { ExtractedDocument } from "./services/documentSections.js";
 import {
   createDocument,
   completeDocument,
@@ -18,6 +19,7 @@ import {
   getDocumentHistory,
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
+import { isNoAnswer, NO_ANSWER_TEXT } from "./services/noAnswer.js";
 import { isConnectionError } from "./services/retryService.js";
 import type { EmbeddedChunk } from "./services/semanticSearchService.js";
 
@@ -206,7 +208,7 @@ export function createApp(
   // Identify the document type and extract its text.
   async function extractDocumentText(
     file: Express.Multer.File,
-  ): Promise<string> {
+  ): Promise<ExtractedDocument> {
     const extension = file.originalname.split(".").pop()?.toLowerCase();
 
     if (extension === "pdf") {
@@ -506,13 +508,13 @@ export function createApp(
     }
 
     try {
-      const content = await extractDocumentText(req.file);
+      const document = await extractDocumentText(req.file);
 
-      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+      if (document.text.length > MAX_DOCUMENT_TEXT_LENGTH) {
         return sendTextTooLong(res);
       }
 
-      const chunks = chunkText(content);
+      const chunks = chunkDocument(document);
       const summary = await aiServices.summarizeDocument(
         chunks.map((chunk) => chunk.content).join("\n"),
       );
@@ -588,13 +590,13 @@ export function createApp(
         });
       }
 
-      const content = await extractDocumentText(req.file);
+      const document = await extractDocumentText(req.file);
 
-      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+      if (document.text.length > MAX_DOCUMENT_TEXT_LENGTH) {
         return sendTextTooLong(res);
       }
 
-      const chunks = chunkText(content);
+      const chunks = chunkDocument(document);
       const results = await aiServices.semanticSearch(query, chunks);
 
       return res.status(200).json({
@@ -665,7 +667,7 @@ export function createApp(
 
       // Return a fallback answer when no relevant chunks are found.
       if (results.length === 0) {
-        const answer = "אין מספיק מידע במסמך כדי לענות על השאלה.";
+        const answer = NO_ANSWER_TEXT;
 
         addQuestionToHistory(documentId, question.trim(), answer, []);
 
@@ -684,14 +686,16 @@ export function createApp(
 
       console.log("[ask] Gemini answer received");
 
-      addQuestionToHistory(documentId, question.trim(), answer, results);
+      const sources = isNoAnswer(answer) ? [] : results;
+
+      addQuestionToHistory(documentId, question.trim(), answer, sources);
 
       return res.status(200).json({
         success: true,
         documentId,
         question,
         answer,
-        sources: results,
+        sources,
       });
     } catch (error) {
       return sendAiError(res, error, "Failed to answer question");
@@ -711,15 +715,15 @@ export function createApp(
     let newDocumentId: string | undefined;
 
     try {
-      const content = await extractDocumentText(req.file);
+      const document = await extractDocumentText(req.file);
 
-      if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+      if (document.text.length > MAX_DOCUMENT_TEXT_LENGTH) {
         return sendTextTooLong(res);
       }
 
-      const chunks = chunkText(content);
+      const chunks = chunkDocument(document);
       const replaceDocumentId = req.body?.replaceDocumentId;
-      const details = { size: req.file.size, text: content };
+      const details = { size: req.file.size, text: document.text };
 
       let documentId: string;
       let embeddedChunks: EmbeddedChunk[];

@@ -1,3 +1,5 @@
+import { isNoAnswer } from "./noAnswer.js";
+
 export interface AnswerEvaluationCase {
   id: string;
   answer: string;
@@ -26,8 +28,6 @@ export interface AnswerEvaluationReport {
   results: AnswerCaseResult[];
 }
 
-const FALLBACK_ANSWER = "אין מספיק מידע במסמך כדי לענות על השאלה.";
-
 function normalizeText(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -51,10 +51,6 @@ function containsWholePhrase(text: string, phrase: string): boolean {
   return pattern.test(text);
 }
 
-function isAbstention(answer: string): boolean {
-  return normalizeText(answer) === normalizeText(FALLBACK_ANSWER);
-}
-
 function factIsPresent(
   answer: string,
   fact: string,
@@ -70,7 +66,7 @@ function factIsPresent(
 }
 
 function evaluateCase(evaluationCase: AnswerEvaluationCase): AnswerCaseResult {
-  const abstained = isAbstention(evaluationCase.answer);
+  const abstained = isNoAnswer(evaluationCase.answer);
 
   const missingFacts = evaluationCase.expectedFacts.filter((fact) => {
     const aliases = evaluationCase.expectedFactAliases?.[fact] ?? [];

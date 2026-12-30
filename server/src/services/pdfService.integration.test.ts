@@ -58,7 +58,7 @@ describe("PDF extraction with real PDF files", () => {
   );
 
   it("should keep page text separated and without page markers", async () => {
-    const text = await extractTextFromPdf(
+    const { text } = await extractTextFromPdf(
       createPdf(["First page", "Second page"]),
     );
 
@@ -66,10 +66,45 @@ describe("PDF extraction with real PDF files", () => {
   });
 
   it("should accept a PDF when only some pages contain text", async () => {
-    const text = await extractTextFromPdf(createPdf(["", "Only text"]));
+    const { text } = await extractTextFromPdf(createPdf(["", "Only text"]));
 
     expect(text).toBe("Only text");
   });
+
+  it("should keep the original page numbers when a page is empty", async () => {
+    const { sections } = await extractTextFromPdf(
+      createPdf(["First page", "", "Third page"]),
+    );
+
+    expect(sections).toEqual([
+      { text: "First page", page: 1, start: 0 },
+      { text: "Third page", page: 3, start: 12 },
+    ]);
+  });
+
+  it.each([
+    [["", "Vacation"], { content: "Vacation", page: 2 }],
+    [
+      ["Work", "", "Vacation"],
+      { content: "Work\n\nVacation", page: 1, lastPage: 3 },
+    ],
+  ])(
+    "should return the correct page with search results for %j",
+    async (pages, expected) => {
+      const response = await request(createApp(e2eAiServices))
+        .post("/api/documents/search")
+        .field("query", "vacation")
+        .attach("file", createPdf(pages), {
+          filename: "policy.pdf",
+          contentType: "application/pdf",
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body.results).toEqual([
+        { index: 0, ...expected, score: 0.99 },
+      ]);
+    },
+  );
 
   it("should return 400 when a PDF without text is uploaded", async () => {
     const response = await request(createApp(e2eAiServices))
