@@ -203,12 +203,24 @@ File uploads use multipart form data with a field named `file`. The ask endpoint
 
 ## Privacy and Security
 
-- Documents, embeddings, and question history are saved on your computer, in `data/documents.json`. The original file is not saved.
 - **Document text and questions are sent to Google Gemini** for processing. Consider this before uploading sensitive documents.
-- Deleting a document also deletes its question history.
 - Files are checked before they are read. Damaged, password-protected, and oversized files are rejected.
 - Document content is treated as untrusted, to reduce the risk of hidden instructions affecting an answer.
 - There are no user accounts. The app is meant for one person on a local computer, not for public hosting.
+
+### Data Retention
+
+| Data | Where it is kept | Until when |
+| --- | --- | --- |
+| Uploaded file | In memory only | Processing ends |
+| Extracted text, chunks, and embeddings | `data/documents.json` on your computer | You delete or replace the document |
+| Questions, answers, and source passages | `data/documents.json` on your computer | You delete the document, or 50 newer questions are saved |
+| Text sent to Gemini | Google's servers | According to Google's terms |
+
+- Replacing a document keeps its question history, including passages from the earlier version. To remove them, delete the document.
+- A document whose processing failed also stays saved until you delete it.
+- Nothing expires on its own, and there are no automatic backups.
+- To remove everything, stop the server and delete `data/documents.json`.
 
 To save the data somewhere else, set `DOCUMENT_STORE_PATH` in `.env` to a full file path.
 
