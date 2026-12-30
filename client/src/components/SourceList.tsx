@@ -32,7 +32,6 @@ function getSourceLocation(t: Translate, source: DocumentSource): string {
 
 interface SourceListProps {
   t: Translate;
-  // The title of each item, followed by its number.
   label: string;
   sources: DocumentSource[];
 }

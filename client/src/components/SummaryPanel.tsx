@@ -7,8 +7,6 @@ import { StatusMessage } from "./StatusMessage.js";
 interface SummaryPanelProps {
   t: Translate;
   language: Language;
-  // Empty when no document is selected. Render the panel with a key that
-  // includes this ID, so its state is cleared when the document changes.
   documentId: string;
 }
 

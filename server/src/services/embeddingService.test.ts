@@ -79,7 +79,6 @@ describe("generateEmbedding", () => {
       vi.useRealTimers();
     });
 
-    // Errors the Gemini library throws for a lost connection and a timeout.
     it.each([
       ["a 503 response", { status: 503 }],
       ["a lost connection", new TypeError("fetch failed")],

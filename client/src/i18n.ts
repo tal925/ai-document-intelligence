@@ -227,7 +227,6 @@ export const translations = {
 
 export type TranslationKey = keyof typeof translations.en;
 
-// Translates a key to the current language and fills in its placeholders.
 export type Translate = (
   key: TranslationKey,
   values?: Record<string, string | number>,

@@ -7,7 +7,6 @@ interface AnswerPanelProps {
   t: Translate;
   asking: boolean;
   result: AskDocumentResponse | null;
-  // The question history, shown between the heading and the answer.
   children?: ReactNode;
 }
 

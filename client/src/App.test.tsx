@@ -759,7 +759,6 @@ describe("App", () => {
 
       submitSearch("test");
 
-      // The field stays focusable while the search is running.
       const input = screen.getByLabelText("What are you looking for?");
       expect(input).toBeEnabled();
       expect(input).toHaveAttribute("readonly");
@@ -844,7 +843,6 @@ describe("App", () => {
         screen.getByRole("button", { name: /^report\.pdf/ }),
       ).toBeEnabled();
 
-      // No more requests are sent once the document is ready.
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(documentApi.listDocuments).toHaveBeenCalledTimes(2);
     } finally {

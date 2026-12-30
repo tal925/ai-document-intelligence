@@ -2,7 +2,6 @@ import type { AiServices } from "./aiServices.js";
 import type { EmbeddedChunk, SearchResult } from "./semanticSearchService.js";
 import type { TextChunk } from "./chunkingService.js";
 
-// Deterministic AI services used only by end-to-end tests.
 export const e2eAiServices: AiServices = {
   async summarizeDocument(content: string): Promise<string> {
     return `Test summary: ${content.slice(0, 200)}`;

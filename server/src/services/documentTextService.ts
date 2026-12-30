@@ -190,7 +190,6 @@ function splitMarkdownSections(text: string): SectionInput[] {
   return sections;
 }
 
-// Extract text from a supported document file.
 export async function extractTextFromFile(
   buffer: Buffer,
   fileType: SupportedTextFileType,

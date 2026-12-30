@@ -60,17 +60,15 @@ export class ApiError extends Error {
 async function readError(
   response: Response,
 ): Promise<{ message: string; code?: string }> {
-  try {
-    const data = (await response.json()) as Partial<ApiErrorResponse>;
+  const data = (await response
+    .json()
+    .catch(() => null)) as Partial<ApiErrorResponse> | null;
 
-    if (typeof data.error === "string" && data.error.trim()) {
-      return {
-        message: data.error,
-        code: data.code,
-      };
-    }
-  } catch {
-    // The server response is not valid JSON.
+  if (typeof data?.error === "string" && data.error.trim()) {
+    return {
+      message: data.error,
+      code: data.code,
+    };
   }
 
   return {

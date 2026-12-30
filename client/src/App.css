@@ -1,7 +1,3 @@
-/* ========================================
-   DocuMind - Main Layout
-======================================== */
-
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #18243a;
@@ -20,10 +16,6 @@
     radial-gradient(ellipse at 50% 0%, #edf3ff 0%, transparent 42%), #f6f8fc;
   color: #18243a;
 }
-
-/* ========================================
-   Header
-======================================== */
 
 .topbar {
   min-height: 68px;
@@ -99,10 +91,6 @@
   border-color: #b7c9ef;
 }
 
-/* ========================================
-   Main Content and Intro
-======================================== */
-
 .main-content {
   width: 100%;
   max-width: 1320px;
@@ -147,10 +135,6 @@
   font-size: 13px;
   line-height: 1.7;
 }
-
-/* ========================================
-   Shared Panels
-======================================== */
 
 .panel,
 .answer-panel {
@@ -215,10 +199,6 @@
   line-height: 1.65;
 }
 
-/* ========================================
-   Three-Column Workspace
-======================================== */
-
 .workspace {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -231,10 +211,6 @@
 .answer-panel {
   min-height: 420px;
 }
-
-/* ========================================
-   Documents
-======================================== */
 
 .document-list {
   display: grid;
@@ -362,10 +338,6 @@
   color: #2855bd;
 }
 
-/* ========================================
-   Upload Area inside Documents Card
-======================================== */
-
 .upload-section {
   margin-top: auto;
   padding-top: 17px;
@@ -449,10 +421,6 @@
   text-align: center;
 }
 
-/* ========================================
-   Questions
-======================================== */
-
 .question-panel {
   display: flex;
   flex-direction: column;
@@ -534,10 +502,6 @@
   margin-top: auto;
   padding-top: 12px;
 }
-
-/* ========================================
-   Answers
-======================================== */
 
 .answer-panel {
   padding: 21px;
@@ -657,10 +621,6 @@
   overflow-wrap: anywhere;
 }
 
-/* ========================================
-   Summary and Search
-======================================== */
-
 .tools-workspace {
   margin-top: 17px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -701,10 +661,6 @@
 .panel-result {
   margin: 16px 0 0;
 }
-
-/* ========================================
-   Question History
-======================================== */
 
 .history-toggle {
   width: 100%;
@@ -823,10 +779,6 @@
   outline-offset: 2px;
 }
 
-/* ========================================
-   Errors and Footer
-======================================== */
-
 .status-message {
   margin: 12px 0 0;
   font-size: 11px;
@@ -865,10 +817,6 @@ footer {
   font-size: 10px;
 }
 
-/* ========================================
-   Accessibility
-======================================== */
-
 button:focus-visible,
 a:focus-visible,
 textarea:focus-visible,
@@ -877,10 +825,6 @@ input:focus-visible,
   outline: 3px solid #8eaff5;
   outline-offset: 3px;
 }
-
-/* ========================================
-   Duplicate Document Modal
-======================================== */
 
 .duplicate-modal-overlay {
   position: fixed;
@@ -950,10 +894,6 @@ input:focus-visible,
 .duplicate-modal-actions button:first-child:hover {
   background: #2853b8;
 }
-
-/* ========================================
-   Responsive
-======================================== */
 
 @media (max-width: 980px) {
   .workspace {

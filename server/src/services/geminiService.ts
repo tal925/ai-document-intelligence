@@ -3,7 +3,6 @@ import type { TextChunk } from "./chunkingService.js";
 import { NO_ANSWER_TEXT } from "./noAnswer.js";
 import { withRetry } from "./retryService.js";
 
-// Generate a summary with retries for temporary errors.
 export async function summarizeDocument(content: string): Promise<string> {
   return withRetry(async () => {
     const response = await ai.models.generateContent({
@@ -37,7 +36,6 @@ ${content}
   });
 }
 
-// Generate a direct answer based only on relevant document chunks.
 export async function answerQuestion(
   question: string,
   chunks: TextChunk[],

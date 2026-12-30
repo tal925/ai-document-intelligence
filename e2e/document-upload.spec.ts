@@ -3,7 +3,6 @@ import { test, expect } from "@playwright/test";
 test("uploads and indexes a TXT document", async ({ page }) => {
   await page.goto("/");
 
-  // Switch the interface to English for stable selectors.
   await page.getByRole("button", { name: "Switch to English" }).click();
 
   await expect(

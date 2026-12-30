@@ -26,31 +26,26 @@ import {
 } from "./services/documentStore.js";
 import { extractTextFromFile } from "./services/documentTextService.js";
 
-// Replace Gemini with controllable mocks.
 vi.mock("./services/geminiService.js", () => ({
   summarizeDocument: vi.fn(),
   answerQuestion: vi.fn(),
 }));
 
-// Replace PDF extraction with a controllable mock.
 vi.mock("./services/pdfService.js", () => ({
   extractTextFromPdf: vi.fn(),
 }));
 
-// Replace text chunking with a predictable mock.
 vi.mock("./services/chunkingService.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./services/chunkingService.js")>()),
   chunkDocument: vi.fn(),
 }));
 
-// Replace semantic search and embedding preparation with mocks.
 vi.mock("./services/semanticSearchService.js", () => ({
   semanticSearch: vi.fn(),
   prepareChunks: vi.fn(),
   semanticSearchPrepared: vi.fn(),
 }));
 
-// Replace document storage with controllable mocks.
 vi.mock("./services/documentStore.js", () => ({
   createDocument: vi.fn(),
   completeDocument: vi.fn(),
@@ -65,12 +60,10 @@ vi.mock("./services/documentStore.js", () => ({
   getDocumentHistory: vi.fn(),
 }));
 
-// Replace text extraction with a controllable mock.
 vi.mock("./services/documentTextService.js", () => ({
   extractTextFromFile: vi.fn(),
 }));
 
-// Use a high rate limit because these tests share one app.
 const app = createApp(undefined, 1_000);
 
 const textDocument = (text: string) => buildDocument([{ text }]);
@@ -1923,7 +1916,6 @@ describe("AI request rate limit", () => {
     "/api/documents/search",
     "/api/documents/ask",
     "/api/documents/index",
-    // Express ignores letter case in URLs, so the limit must too.
     "/API/DOCUMENTS/ask",
   ])("should block requests over the limit to %s", async (url) => {
     const limitedApp = createApp(undefined, 1);

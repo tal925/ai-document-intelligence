@@ -265,7 +265,6 @@ describe("documentStore persistence", () => {
 
     try {
       writeFileSync(storageFile, "{}", "utf-8");
-      // A directory in place of the temporary file makes the write fail.
       mkdirSync(`${storageFile}.tmp`);
 
       const storeModule = pathToFileURL(

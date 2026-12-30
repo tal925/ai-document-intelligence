@@ -1,7 +1,3 @@
-/**
- * Calculate cosine similarity between two vectors.
- * A higher score means the vectors point in a more similar direction.
- */
 export function cosineSimilarity(vectorA: number[], vectorB: number[]): number {
   if (vectorA.length === 0 || vectorB.length === 0) {
     throw new Error("Vectors cannot be empty");

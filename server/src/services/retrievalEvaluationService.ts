@@ -24,9 +24,6 @@ export interface RetrievalEvaluationReport {
   results: RetrievalCaseResult[];
 }
 
-/**
- * Calculates the fraction of relevant chunks found among retrieved chunks.
- */
 export function calculateRecallAtK(
   retrievedChunkIndexes: number[],
   relevantChunkIndexes: number[],
@@ -44,9 +41,6 @@ export function calculateRecallAtK(
   return relevantRetrievedCount / relevantIndexes.size;
 }
 
-/**
- * Calculates the fraction of retrieved chunks that are relevant.
- */
 export function calculatePrecisionAtK(
   retrievedChunkIndexes: number[],
   relevantChunkIndexes: number[],
@@ -64,9 +58,6 @@ export function calculatePrecisionAtK(
   return relevantRetrievedCount / new Set(retrievedChunkIndexes).size;
 }
 
-/**
- * Evaluates retrieval results across multiple cases.
- */
 export function evaluateRetrieval(
   cases: RetrievalEvaluationCase[],
 ): RetrievalEvaluationReport {

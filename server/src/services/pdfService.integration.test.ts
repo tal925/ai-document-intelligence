@@ -4,11 +4,8 @@ import { createApp } from "../app.js";
 import { e2eAiServices } from "./e2eAiServices.js";
 import { extractTextFromPdf } from "./pdfService.js";
 
-// Keep these tests away from the real document storage.
 vi.mock("./documentStore.js", () => ({}));
 
-// Build a small valid PDF. A page with an empty string has no text,
-// like a scanned page.
 function createPdf(pages: string[]): Buffer {
   const pageIds = pages.map((_, index) => 4 + index * 2);
   const objects = [

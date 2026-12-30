@@ -1,7 +1,6 @@
 import "dotenv/config";
 import { GoogleGenAI } from "@google/genai";
 
-// Initialize the shared Gemini client.
 const apiKey = process.env.GEMINI_API_KEY;
 
 if (!apiKey) {

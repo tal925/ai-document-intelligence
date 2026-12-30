@@ -1,6 +1,5 @@
 const MAX_ATTEMPTS = 3;
 
-// Check whether the request failed because of a network problem or timeout.
 export function isConnectionError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false;
@@ -14,7 +13,6 @@ export function isConnectionError(error: unknown): boolean {
   );
 }
 
-// Check whether the error is temporary.
 function isRetryableError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
     return false;
@@ -31,7 +29,6 @@ function isRetryableError(error: unknown): boolean {
   return isConnectionError(error);
 }
 
-// Run an operation, retrying only temporary API errors.
 export async function withRetry<T>(operation: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -41,7 +38,6 @@ export async function withRetry<T>(operation: () => Promise<T>): Promise<T> {
         throw error;
       }
 
-      // Wait longer before each retry.
       const delay = attempt * 1000;
       await new Promise((resolve) => setTimeout(resolve, delay));
     }

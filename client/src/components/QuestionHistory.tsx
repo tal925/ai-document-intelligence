@@ -44,7 +44,6 @@ export function QuestionHistory({
         </span>
       </button>
 
-      {/* Shown even when the list is closed. */}
       {error && <StatusMessage type="error">{error}</StatusMessage>}
 
       {isOpen && !error && (

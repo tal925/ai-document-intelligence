@@ -27,7 +27,6 @@ const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
 const MAX_DOCUMENT_TEXT_LENGTH = 100_000;
 
-// Map file problems to the code and message returned to the client.
 const DOCUMENT_INPUT_ERRORS = new Map([
   [
     "Unsupported file type",
@@ -49,7 +48,6 @@ const DOCUMENT_INPUT_ERRORS = new Map([
   ),
 ]);
 
-// Load real AI services only when they are needed.
 const defaultAiServices: AiServices = {
   summarizeDocument: async (content) =>
     (await import("./services/geminiService.js")).summarizeDocument(content),
@@ -91,15 +89,12 @@ const defaultAiServices: AiServices = {
   },
 };
 
-// Return a JSON response for errors that no route handled,
-// without exposing stack traces or internal paths.
 export function handleUnhandledError(
   error: unknown,
   _req: express.Request,
   res: express.Response,
   next: express.NextFunction,
 ) {
-  // The response has already started, so let Express close the connection.
   if (res.headersSent) {
     return next(error);
   }
@@ -123,7 +118,6 @@ export function handleUnhandledError(
     });
   }
 
-  // Other invalid requests, such as a malformed URL.
   if (typeof status === "number" && status >= 400 && status < 500) {
     return res.status(status).json({
       success: false,
@@ -146,8 +140,6 @@ export function createApp(
 ) {
   const app = express();
 
-  // Limit requests to the routes that call the AI service.
-  // All POST routes under /api/documents call it.
   const aiRateLimiter = rateLimit({
     windowMs: 60_000,
     limit: aiRequestsPerMinute,
@@ -162,17 +154,14 @@ export function createApp(
 
   app.post("/api/documents/*path", aiRateLimiter);
 
-  // Parse incoming JSON request bodies
   app.use(express.json({ limit: "1mb" }));
 
-  // Configure document uploads in memory with a 5 MB size limit
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     defParamCharset: "utf8",
   });
 
-  // Handle file upload errors before the route handler
   const handleDocumentUpload = (
     req: express.Request,
     res: express.Response,
@@ -205,7 +194,6 @@ export function createApp(
     });
   };
 
-  // Identify the document type and extract its text.
   async function extractDocumentText(
     file: Express.Multer.File,
   ): Promise<ExtractedDocument> {
@@ -249,14 +237,12 @@ export function createApp(
     throw new Error("Unsupported file type");
   }
 
-  // Return the client error for a file problem, or undefined for other errors.
   function getDocumentInputError(error: unknown) {
     return error instanceof Error
       ? DOCUMENT_INPUT_ERRORS.get(error.message)
       : undefined;
   }
 
-  // Return a consistent response when the document text is too long.
   function sendTextTooLong(res: express.Response) {
     return res.status(413).json({
       success: false,
@@ -265,7 +251,6 @@ export function createApp(
     });
   }
 
-  // Return a consistent response when a document cannot be used yet.
   function sendDocumentNotReady(res: express.Response) {
     return res.status(409).json({
       success: false,
@@ -274,7 +259,6 @@ export function createApp(
     });
   }
 
-  // Check whether Gemini rejected a request because of quota or rate limits.
   function isAiQuotaError(error: unknown): boolean {
     return (
       typeof error === "object" &&
@@ -296,7 +280,6 @@ export function createApp(
     return isConnectionError(error);
   }
 
-  // Return a consistent response when the AI service is unavailable.
   function sendAiError(res: express.Response, error: unknown, message: string) {
     if (isAiQuotaError(error)) {
       return res.status(503).json({
@@ -323,7 +306,6 @@ export function createApp(
     });
   }
 
-  // Check that the server is running
   app.get("/api/health", (_req, res) => {
     res.status(200).json({
       success: true,
@@ -349,7 +331,6 @@ export function createApp(
     }
   });
 
-  // Retrieve the details of one document, without its full text
   app.get("/api/documents/:documentId", (req, res) => {
     try {
       const details = getDocumentDetails(req.params.documentId);
@@ -377,7 +358,6 @@ export function createApp(
     }
   });
 
-  // Retrieve the question history of a previously indexed document
   app.get("/api/documents/:documentId/history", (req, res) => {
     try {
       const history = getDocumentHistory(req.params.documentId);
@@ -403,7 +383,6 @@ export function createApp(
     }
   });
 
-  // Delete a previously indexed document
   app.delete("/api/documents/:documentId", (req, res) => {
     try {
       const deleted = deleteDocument(req.params.documentId);
@@ -429,7 +408,6 @@ export function createApp(
     }
   });
 
-  // Generate a summary for submitted text
   app.post("/api/documents/summary", async (req, res) => {
     const { content } = req.body ?? {};
 
@@ -460,7 +438,6 @@ export function createApp(
     }
   });
 
-  // Generate a summary for a previously indexed document
   app.post("/api/documents/:documentId/summary", async (req, res) => {
     const { documentId } = req.params;
 
@@ -478,7 +455,6 @@ export function createApp(
         return sendDocumentNotReady(res);
       }
 
-      // Older documents have no saved text, so use their chunks instead.
       const content =
         details.text ?? joinChunks(getDocument(documentId) ?? []);
 
@@ -498,7 +474,6 @@ export function createApp(
     }
   });
 
-  // Upload a supported document and generate a summary
   app.post("/api/documents/upload", handleDocumentUpload, async (req, res) => {
     if (!req.file) {
       return res.status(400).json({
@@ -534,7 +509,6 @@ export function createApp(
     }
   });
 
-  // Search an uploaded document or a previously indexed document
   app.post("/api/documents/search", handleDocumentUpload, async (req, res) => {
     const query = req.body?.query;
     const documentId = req.body?.documentId;
@@ -554,7 +528,6 @@ export function createApp(
     }
 
     try {
-      // Search a previously indexed document without uploading it again.
       if (typeof documentId === "string" && documentId.trim()) {
         const embeddedChunks = getDocument(documentId);
 
@@ -582,7 +555,6 @@ export function createApp(
         });
       }
 
-      // Search a document uploaded with this request.
       if (!req.file) {
         return res.status(400).json({
           success: false,
@@ -615,7 +587,6 @@ export function createApp(
     }
   });
 
-  // Ask a question about a previously indexed document using RAG
   app.post("/api/documents/ask", async (req, res) => {
     const { documentId, question } = req.body ?? {};
 
@@ -665,7 +636,6 @@ export function createApp(
         `[ask] Semantic search completed. Results: ${results.length}`,
       );
 
-      // Return a fallback answer when no relevant chunks are found.
       if (results.length === 0) {
         const answer = NO_ANSWER_TEXT;
 
@@ -702,7 +672,6 @@ export function createApp(
     }
   });
 
-  // Upload a supported document, prepare its embeddings, and store it.
   app.post("/api/documents/index", handleDocumentUpload, async (req, res) => {
     if (!req.file) {
       return res.status(400).json({
@@ -711,7 +680,6 @@ export function createApp(
       });
     }
 
-    // Set only for a new document, so a failure can be saved in its status.
     let newDocumentId: string | undefined;
 
     try {
@@ -735,20 +703,16 @@ export function createApp(
             error: "Document to replace was not found",
           });
 
-        // Check first, so the AI service is not called for a missing document.
         const currentStatus = getDocumentStatus(replaceDocumentId);
 
         if (!currentStatus) {
           return sendReplaceNotFound();
         }
 
-        // Another request is still processing this document. Replacing it now
-        // could mix the content of both versions.
         if (currentStatus === "pending" || currentStatus === "processing") {
           return sendDocumentNotReady(res);
         }
 
-        // The previous version stays in place until the new one is ready.
         embeddedChunks = await aiServices.prepareChunks(chunks);
 
         const replaced = replaceDocument(
@@ -758,7 +722,6 @@ export function createApp(
           details,
         );
 
-        // The document may have been deleted while the new one was processed.
         if (!replaced) {
           return sendReplaceNotFound();
         }
@@ -771,7 +734,6 @@ export function createApp(
         setDocumentStatus(documentId, "processing");
         embeddedChunks = await aiServices.prepareChunks(chunks);
 
-        // The document may have been deleted while it was being processed.
         if (!completeDocument(documentId, embeddedChunks)) {
           return res.status(404).json({
             success: false,
@@ -791,7 +753,6 @@ export function createApp(
         try {
           setDocumentStatus(newDocumentId, "failed");
         } catch {
-          // Keep the original error in the response.
           console.error("Failed to save document status");
         }
       }
@@ -806,13 +767,11 @@ export function createApp(
     }
   });
 
-  // Must be registered last to catch errors from all routes above.
   app.use(handleUnhandledError);
 
   return app;
 }
 
-// Export the app so it can be tested without starting a server
 const app = createApp();
 
 export default app;

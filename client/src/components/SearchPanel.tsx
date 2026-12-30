@@ -8,14 +8,11 @@ import {
 import { SourceList } from "./SourceList.js";
 import { StatusMessage } from "./StatusMessage.js";
 
-// The same limit as the server.
 const MAX_QUERY_LENGTH = 2_000;
 
 interface SearchPanelProps {
   t: Translate;
   language: Language;
-  // Empty when no document is selected. Render the panel with a key that
-  // includes this ID, so its state is cleared when the document changes.
   documentId: string;
 }
 
@@ -71,7 +68,6 @@ export function SearchPanel({ t, language, documentId }: SearchPanelProps) {
           placeholder={t("searchPlaceholder")}
           maxLength={MAX_QUERY_LENGTH}
           disabled={!documentId}
-          // Unlike "disabled", this keeps the focus in the field.
           readOnly={loading}
         />
 

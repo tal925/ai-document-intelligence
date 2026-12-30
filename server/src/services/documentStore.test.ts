@@ -16,7 +16,6 @@ import {
 import type { DocumentDetails } from "./documentStore.js";
 import type { EmbeddedChunk } from "./semanticSearchService.js";
 
-// Create a document that is ready to use.
 function saveDocument(
   chunks: EmbeddedChunk[],
   fileName: string,
@@ -37,7 +36,6 @@ describe("documentStore", () => {
   ];
 
   beforeEach(() => {
-    // Each test saves its own document with a unique ID.
   });
 
   it("should save a document and return its ID", () => {

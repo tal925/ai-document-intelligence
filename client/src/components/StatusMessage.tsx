@@ -5,7 +5,6 @@ interface StatusMessageProps {
   children: ReactNode;
 }
 
-// A message shown next to the action it describes.
 export function StatusMessage({ type, children }: StatusMessageProps) {
   return (
     <p

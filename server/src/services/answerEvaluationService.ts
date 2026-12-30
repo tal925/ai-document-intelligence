@@ -6,7 +6,6 @@ export interface AnswerEvaluationCase {
   expectedFacts: string[];
   shouldAbstain: boolean;
 
-  // Optional accepted alternatives for specific expected facts.
   expectedFactAliases?: Record<string, string[]>;
 }
 

@@ -16,7 +16,6 @@ interface TextPart {
 
 const DEFAULT_OVERLAP = 150;
 
-// Rebuild the document text from its chunks, without the repeated overlap.
 export function joinChunks(
   chunks: TextChunk[],
   maxOverlap: number = DEFAULT_OVERLAP,
@@ -26,8 +25,6 @@ export function joinChunks(
   for (const { content } of chunks) {
     let overlap = Math.min(maxOverlap, text.length, content.length);
 
-    // Find the longest repeated part. A shorter match counts only when it
-    // starts at a word, so a single matching letter is not removed.
     while (
       overlap > 0 &&
       !(
@@ -46,7 +43,6 @@ export function joinChunks(
   return text.trim();
 }
 
-// Split document text into smaller chunks with overlapping content.
 export function chunkText(
   text: string,
   chunkSize: number = 1000,
@@ -77,14 +73,12 @@ function splitText(
   chunkSize: number,
   overlap: number,
 ): TextPart[] {
-  // Validate chunk configuration.
   if (chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {
     throw new Error("Invalid chunk size or overlap");
   }
 
   const normalizedText = text.trim();
 
-  // Return an empty array when the document has no text.
   if (!normalizedText) {
     return [];
   }
@@ -96,7 +90,6 @@ function splitText(
   while (start < normalizedText.length) {
     let end = Math.min(start + chunkSize, normalizedText.length);
 
-    // Prefer ending at a word boundary when possible.
     if (end < normalizedText.length) {
       const lastSpace = normalizedText.lastIndexOf(" ", end);
 
@@ -119,18 +112,14 @@ function splitText(
       break;
     }
 
-    // Keep part of the previous chunk to preserve context.
     start = Math.max(start + 1, end - overlap);
 
-    // Avoid starting in the middle of a word.
-    // Move to a word boundary only if a space exists.
     const nextSpace = normalizedText.indexOf(" ", start);
 
     if (nextSpace !== -1 && nextSpace < end) {
       start = nextSpace + 1;
     }
 
-    // Skip whitespace before the next chunk.
     while (start < normalizedText.length && normalizedText[start] === " ") {
       start++;
     }

@@ -20,8 +20,6 @@ export interface QuestionHistoryItem {
 
 export type DocumentStatus = "pending" | "processing" | "completed" | "failed";
 
-// Details of the uploaded file. Null means the value is unknown,
-// as in documents saved before these fields existed.
 export interface DocumentDetails {
   size: number | null;
   text: string | null;
@@ -49,7 +47,6 @@ const DOCUMENT_STATUSES: readonly unknown[] = [
 
 const UNKNOWN_DETAILS: DocumentDetails = { size: null, text: null };
 
-// Get the file type from the file name, for example "pdf".
 function getFileType(fileName: string): string {
   const dotIndex = fileName.lastIndexOf(".");
 
@@ -74,7 +71,6 @@ if (!existsSync(storageFile)) {
 function readDocuments(): Record<string, StoredDocument> {
   const content = readFileSync(storageFile, "utf-8");
   const parsed = JSON.parse(content) as Record<string, unknown>;
-  // Without a prototype, an ID such as "constructor" is not found by mistake.
   const documents: Record<string, StoredDocument> = Object.create(null);
   let migrated = false;
 
@@ -116,7 +112,6 @@ function readDocuments(): Record<string, StoredDocument> {
           ? stored.fileName
           : "Untitled document";
 
-      // Documents saved before statuses existed are ready to use.
       const hasStatus = DOCUMENT_STATUSES.includes(stored.status);
 
       if (
@@ -156,8 +151,6 @@ function readDocuments(): Record<string, StoredDocument> {
   return documents;
 }
 
-// Write to a temporary file first, so an interrupted write
-// cannot damage the existing documents.
 function writeDocuments(documents: Record<string, StoredDocument>): void {
   const temporaryFile = `${storageFile}.tmp`;
 
@@ -165,7 +158,6 @@ function writeDocuments(documents: Record<string, StoredDocument>): void {
   renameSync(temporaryFile, storageFile);
 }
 
-// Save a new document that is waiting to be processed.
 export function createDocument(
   fileName: string,
   details: DocumentDetails = UNKNOWN_DETAILS,
@@ -197,7 +189,6 @@ export function getDocumentStatus(
   return readDocuments()[documentId]?.status;
 }
 
-// Return false when the document does not exist, for example if it was deleted.
 export function setDocumentStatus(
   documentId: string,
   status: DocumentStatus,
@@ -212,7 +203,6 @@ export function setDocumentStatus(
   return true;
 }
 
-// Save the processed chunks and mark the document as ready to use.
 export function completeDocument(
   documentId: string,
   chunks: EmbeddedChunk[],
@@ -229,8 +219,6 @@ export function completeDocument(
   return true;
 }
 
-// Processing does not continue after a restart, so mark unfinished documents
-// as failed. Call this only when the server starts.
 export function failInterruptedDocuments(): void {
   const documents = readDocuments();
   const interrupted = Object.values(documents).filter(
@@ -312,7 +300,6 @@ export function getDocumentHistory(
   return [...document.history].reverse();
 }
 
-// Get one document with its text, without the chunks and history.
 export function getDocumentDetails(
   documentId: string,
 ): Omit<StoredDocument, "chunks" | "history"> | undefined {
@@ -323,7 +310,6 @@ export function getDocumentDetails(
   return details;
 }
 
-// The full text is left out to keep the list response small.
 export function listDocuments(): Omit<
   StoredDocument,
   "chunks" | "history" | "text"

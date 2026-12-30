@@ -77,9 +77,9 @@ describe("semanticSearch", () => {
 
   it("should return only topK results", async () => {
     mockGenerateEmbedding
-      .mockResolvedValueOnce([0.8, 0.6]) // Embedding for chunk 0
-      .mockResolvedValueOnce([0.6, 0.8]) // Embedding for chunk 1
-      .mockResolvedValueOnce([1, 0]); // Embedding for the query
+      .mockResolvedValueOnce([0.8, 0.6])
+      .mockResolvedValueOnce([0.6, 0.8])
+      .mockResolvedValueOnce([1, 0]);
 
     const results = await semanticSearch("Office question", chunks, 1);
 
@@ -125,7 +125,6 @@ describe("prepareChunks", () => {
     mockGenerateEmbedding.mockImplementation(async (text: string) => {
       active++;
       maxActive = Math.max(maxActive, active);
-      // Finish requests out of order.
       await new Promise((resolve) =>
         setTimeout(resolve, 5 - (Number(text) % 5)),
       );

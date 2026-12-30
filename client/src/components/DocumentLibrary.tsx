@@ -5,7 +5,6 @@ import { StatusMessage } from "./StatusMessage.js";
 
 const INITIAL_VISIBLE_DOCUMENTS = 3;
 
-// Labels for documents that cannot be used yet.
 const STATUS_LABEL_KEYS = {
   pending: "statusPending",
   processing: "statusProcessing",

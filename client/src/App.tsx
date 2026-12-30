@@ -49,7 +49,6 @@ function App() {
 
       if (values) {
         for (const [placeholder, value] of Object.entries(values)) {
-          // A function keeps "$" characters in file names as they are.
           result = result.replace(`{${placeholder}}`, () => String(value));
         }
       }
@@ -74,8 +73,6 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [asking, setAsking] = useState(false);
 
-  // Each action has its own messages, shown next to it. Only translation keys
-  // are stored, so the messages follow the selected language.
   const [uploadErrors, setUploadErrors] = useState<TranslationKey[]>([]);
   const [indexedChunks, setIndexedChunks] = useState<number | null>(null);
   const [askError, setAskError] = useState<TranslationKey | "">("");
@@ -162,7 +159,6 @@ function App() {
     };
   }, []);
 
-  // Refresh the list while the server is still processing a document.
   useEffect(() => {
     const hasUnfinishedDocument = documents.some(
       ({ status }) => status === "pending" || status === "processing",
@@ -271,9 +267,6 @@ function App() {
     } catch (err) {
       const errors = [getErrorMessageKey(err, "uploadFailed")];
 
-      // Return to the previous version only when the server confirmed the
-      // failure. A network error, or a 502 from the development proxy, does not
-      // tell whether the document changed.
       if (
         documentToReplace?.status === "completed" &&
         err instanceof ApiError &&
@@ -288,7 +281,6 @@ function App() {
 
       setUploadErrors(errors);
     } finally {
-      // A failed document is also saved, so refresh the list in both cases.
       await refreshDocuments();
       setUploading(false);
     }
@@ -316,7 +308,6 @@ function App() {
         file.name.trim().toLowerCase(),
     );
 
-    // Prefer the usable document over a failed copy with the same name.
     const duplicate =
       sameNameDocuments.find((document) => document.status === "completed") ??
       sameNameDocuments[0];
@@ -415,7 +406,6 @@ function App() {
         </section>
 
         <section className="workspace">
-          {/* Documents */}
           <div className="panel documents-panel">
             <div className="panel-heading">
               <span className="step-number">01</span>
@@ -471,7 +461,6 @@ function App() {
             )}
           </div>
 
-          {/* Questions */}
           <QuestionPanel
             t={t}
             question={question}
@@ -482,7 +471,6 @@ function App() {
             onAsk={() => void handleAsk()}
           />
 
-          {/* Answers */}
           <AnswerPanel t={t} asking={asking} result={answerResult}>
             {documentId && (
               <QuestionHistory
@@ -500,7 +488,6 @@ function App() {
           </AnswerPanel>
         </section>
 
-        {/* The keys clear both panels when another document is selected. */}
         <div className="workspace tools-workspace">
           <SummaryPanel
             key={`summary-${documentId}`}
