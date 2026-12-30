@@ -1,6 +1,11 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { createXlsx, dateCell, textCell } from "./fixtures/createXlsx.js";
+import {
+  addUnlistedSheet,
+  createXlsx,
+  dateCell,
+  textCell,
+} from "./fixtures/createXlsx.js";
 import { readXlsxSheets } from "./xlsxService.js";
 
 describe("readXlsxSheets", () => {
@@ -35,6 +40,36 @@ describe("readXlsxSheets", () => {
 
     expect(buffer.length).toBeLessThan(5_000);
     await expect(readXlsxSheets(buffer)).rejects.toThrow();
+  }, 20_000);
+
+  it("should ignore a sheet that is missing from the ZIP directory", async () => {
+    const buffer = await createXlsx([
+      { name: "Data", rows: `<row r="1">${textCell("A1", "x")}</row>` },
+    ]);
+    const hiddenRow = `<row r="1">${textCell("A1", "hidden")}</row>`;
+
+    await expect(
+      readXlsxSheets(addUnlistedSheet(buffer, hiddenRow)),
+    ).resolves.toEqual([{ sheet: "Data", rows: [{ row: 1, cells: ["x"] }] }]);
+  }, 20_000);
+
+  it("should keep reading files after one of them fails", async () => {
+    const valid = await createXlsx([
+      { name: "Data", rows: `<row r="1">${textCell("A1", "x")}</row>` },
+    ]);
+    const zip = new JSZip();
+    zip.file("xl/workbook.xml", "not xml");
+    const damaged = await zip.generateAsync({ type: "nodebuffer" });
+
+    const results = await Promise.allSettled(
+      [valid, damaged, valid].map(readXlsxSheets),
+    );
+
+    expect(results.map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
   }, 20_000);
 
   it("should reject a ZIP archive without a workbook", async () => {

@@ -16,9 +16,18 @@ export interface XlsxSheet {
 const MAX_WORKER_MEMORY_MB = 256;
 const WORKER_TIMEOUT_MS = 10_000;
 
+let previousRead: Promise<unknown> = Promise.resolve();
+
 export async function readXlsxSheets(buffer: Buffer): Promise<XlsxSheet[]> {
   await validateZipArchive(buffer, "xl/workbook.xml");
 
+  const result = previousRead.then(() => runWorker(buffer));
+  previousRead = result.catch(() => undefined);
+
+  return result;
+}
+
+function runWorker(buffer: Buffer): Promise<XlsxSheet[]> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./xlsxWorker.mjs", import.meta.url), {
       workerData: buffer,

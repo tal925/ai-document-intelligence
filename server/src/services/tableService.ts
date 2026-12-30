@@ -32,7 +32,11 @@ function decodeCsv(buffer: Buffer): string {
 }
 
 function findDelimiter(text: string): string {
-  const firstLine = /\S.*/.exec(text)?.[0].replace(/"[^"]*"/g, "") ?? "";
+  const firstLine = text
+    .slice(0, 10_000)
+    .trimStart()
+    .replace(/(^|[,;\t\n])"(?:[^"]|"")*"/g, "$1")
+    .split("\n")[0]!;
   const counts = DELIMITERS.map(
     (delimiter) => firstLine.split(delimiter).length,
   );
@@ -41,11 +45,14 @@ function findDelimiter(text: string): string {
 }
 
 export function readCsvRows(buffer: Buffer): TableRow[] {
-  const text = decodeCsv(buffer);
+  const decoded = decodeCsv(buffer);
 
-  if (text.includes("\0")) {
+  if (decoded.includes("\0")) {
     throw new Error("Invalid CSV file");
   }
+
+  const delimiterLine = /^sep=([^"\r\n])\r?\n/i.exec(decoded);
+  const text = decoded.slice(delimiterLine?.[0].length ?? 0);
 
   const rows: TableRow[] = [];
   let row = 0;
@@ -53,8 +60,9 @@ export function readCsvRows(buffer: Buffer): TableRow[] {
 
   try {
     parse(text, {
-      delimiter: findDelimiter(text),
+      delimiter: delimiterLine?.[1] ?? findDelimiter(text),
       relax_column_count: true,
+      relax_quotes: true,
       on_record: (record: string[]) => {
         row++;
 

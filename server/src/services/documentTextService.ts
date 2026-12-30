@@ -65,7 +65,7 @@ function splitMarkdownSections(text: string): SectionInput[] {
   let fence = "";
 
   for (const line of text.split(/\r\n?|\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/.exec(line);
 
     if (marker) {
       const [, characters, rest] = marker;

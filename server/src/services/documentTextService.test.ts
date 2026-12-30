@@ -76,6 +76,15 @@ describe("extractTextFromFile", () => {
     expect(sections[1]?.text).toContain("# not a heading");
   });
 
+  it("should find Markdown headings after inline code with three backticks", async () => {
+    const { sections } = await extractTextFromFile(
+      Buffer.from("# A\n```npm test```\n# B\nText"),
+      "md",
+    );
+
+    expect(sections.map(({ heading }) => heading)).toEqual(["A", "B"]);
+  });
+
   it("should split DOCX by heading styles", async () => {
     const relationships =
       "http://schemas.openxmlformats.org/package/2006/relationships";

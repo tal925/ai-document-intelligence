@@ -26,6 +26,26 @@ describe("CSV files", () => {
     expect(text).toBe("a,;b: 1 | c: 2");
   });
 
+  it("should keep quotation marks inside Hebrew words", async () => {
+    const { text } = await readCsv('שם,ת"ז,חברה\nדנה,123,אלפא בע"מ');
+
+    expect(text).toBe('שם: דנה | ת"ז: 123 | חברה: אלפא בע"מ');
+  });
+
+  it("should detect the delimiter after a line break in a column name", async () => {
+    const { text } = await readCsv('"first\nname, title";city\nDana;Haifa');
+
+    expect(text).toBe("first name, title: Dana | city: Haifa");
+  });
+
+  it("should use the delimiter line that Excel adds", async () => {
+    const { sections } = await readCsv("sep=;\r\nname;city\r\nDana;Haifa");
+
+    expect(sections).toMatchObject([
+      { text: "name: Dana | city: Haifa", row: 2 },
+    ]);
+  });
+
   it("should read Hebrew saved as windows-1255", async () => {
     const { text } = await readCsv(
       Buffer.from([0xf9, 0xed, 0x0a, 0xe3, 0xf0, 0xe4]),
