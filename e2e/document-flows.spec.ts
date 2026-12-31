@@ -71,6 +71,32 @@ test("keeps answers and sources in the question history", async ({ page }) => {
   await deleteDocument(page, name);
 });
 
+test("answers a summary request from the whole document", async ({ page }) => {
+  const summary = page.getByText(/Test summary: # Vacation/);
+  const basis = page.getByText("This summary is based on the whole document.");
+
+  await openApp(page);
+  const name = await uploadDocument(
+    page,
+    "summary",
+    "# Vacation\nEmployees get twenty days.",
+  );
+
+  await ask(page, "תסכם לי את המסמך");
+  await expect(summary).toBeVisible();
+  await expect(basis).toBeVisible();
+
+  await ask(page, "twenty days");
+  await expect(basis).toBeHidden();
+
+  await page.getByRole("button", { name: /Question history/ }).click();
+  await page.locator(".history-item").filter({ hasText: "תסכם" }).click();
+  await expect(summary).toBeVisible();
+  await expect(basis).toBeVisible();
+
+  await deleteDocument(page, name);
+});
+
 test("removes a deleted document permanently", async ({ page }) => {
   await openApp(page);
   const name = await uploadDocument(page, "delete", "Temporary document");

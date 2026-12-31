@@ -36,6 +36,7 @@ export function QuestionPanel({
 
       <textarea
         id="question"
+        dir={question ? "auto" : undefined}
         value={question}
         onChange={(event) => onQuestionChange(event.target.value)}
         placeholder={t("questionPlaceholder")}

@@ -47,7 +47,9 @@ export function DocumentUpload({
       </div>
 
       <label className="upload-area">
-        <strong>{selectedFile ? selectedFile.name : t("chooseDocument")}</strong>
+        {selectedFile && <strong dir="auto">{selectedFile.name}</strong>}
+
+        <span className="upload-button">{t("chooseDocument")}</span>
 
         <span>{t("supportedFiles")}</span>
 

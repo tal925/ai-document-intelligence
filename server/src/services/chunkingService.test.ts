@@ -32,16 +32,18 @@ describe("chunkDocument", () => {
     expect(chunks.map(({ page }) => page)).toEqual([1, 2, 5]);
   });
 
-  it("should use the heading that covers most of the chunk", () => {
+  it("should list every heading in the chunk once", () => {
     const chunks = chunkDocument(
       buildDocument([
+        { text: "Introduction" },
         { text: "# A", heading: "A" },
         { text: "# B\nA much longer section", heading: "B" },
+        { text: "# A", heading: "A" },
       ]),
     );
 
     expect(chunks).toHaveLength(1);
-    expect(chunks[0]?.heading).toBe("B");
+    expect(chunks[0]?.heading).toBe("A, B");
   });
 
   it("should not add a location when it is unknown", () => {

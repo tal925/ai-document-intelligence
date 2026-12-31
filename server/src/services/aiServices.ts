@@ -12,6 +12,7 @@ export interface AiServices {
     query: string,
     chunks: TextChunk[],
     topK?: number,
+    minSimilarityScore?: number,
   ): Promise<SearchResult[]>;
 
   semanticSearchPrepared(

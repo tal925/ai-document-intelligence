@@ -15,6 +15,7 @@ export interface QuestionHistoryItem {
   question: string;
   answer: string;
   sources: SearchResult[];
+  isSummary?: boolean;
   createdAt: string;
 }
 
@@ -292,6 +293,7 @@ export function addQuestionToHistory(
   question: string,
   answer: string,
   sources: SearchResult[],
+  isSummary = false,
 ): QuestionHistoryItem | undefined {
   const documents = readDocuments();
   const document = documents[documentId];
@@ -303,6 +305,7 @@ export function addQuestionToHistory(
     question,
     answer,
     sources,
+    ...(isSummary && { isSummary }),
     createdAt: new Date().toISOString(),
   };
 

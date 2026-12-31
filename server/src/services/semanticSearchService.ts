@@ -76,6 +76,7 @@ export async function semanticSearch(
   query: string,
   chunks: TextChunk[],
   topK: number = 3,
+  minSimilarityScore: number = MIN_SIMILARITY_SCORE,
 ): Promise<SearchResult[]> {
   if (!query.trim()) {
     throw new Error("Query cannot be empty");
@@ -90,5 +91,10 @@ export async function semanticSearch(
   }
 
   const preparedChunks = await prepareChunks(chunks);
-  return semanticSearchPrepared(query, preparedChunks, topK);
+  return semanticSearchPrepared(
+    query,
+    preparedChunks,
+    topK,
+    minSimilarityScore,
+  );
 }

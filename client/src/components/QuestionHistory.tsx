@@ -67,7 +67,7 @@ export function QuestionHistory({
                     aria-pressed={selectedItemId === item.id}
                     onClick={() => onSelect(item)}
                   >
-                    <span>{item.question}</span>
+                    <span dir="auto">{item.question}</span>
                     <time dateTime={item.createdAt}>
                       {new Date(item.createdAt).toLocaleString(
                         getLocale(language),

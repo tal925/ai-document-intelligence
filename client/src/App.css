@@ -62,7 +62,7 @@
   align-items: center;
   gap: 8px;
   color: #69778d;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -80,7 +80,7 @@
   border-radius: 9px;
   background: #fff;
   color: #315ec6;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s ease;
@@ -111,9 +111,14 @@
   border-radius: 30px;
   background: #edf3ff;
   color: #315ec6;
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 1.3px;
+}
+
+.app[lang="he"] .eyebrow {
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
 .intro h1 {
@@ -131,8 +136,8 @@
 .subtitle {
   max-width: 550px;
   margin: 8px auto 0;
-  color: #718096;
-  font-size: 13px;
+  color: #5f6c80;
+  font-size: 0.9375rem;
   line-height: 1.7;
 }
 
@@ -171,7 +176,7 @@
   border-radius: 11px;
   background: #eff4ff;
   color: #315ec6;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 800;
 }
 
@@ -179,7 +184,7 @@
 .answer-panel h2 {
   margin: 0 0 4px;
   color: #24334c;
-  font-size: 15px;
+  font-size: 1.0625rem;
   font-weight: 750;
   letter-spacing: -0.2px;
 }
@@ -187,15 +192,15 @@
 .panel-heading p,
 .answer-heading p {
   margin: 0;
-  color: #8995a8;
-  font-size: 11px;
+  color: #5f6c80;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 .hint {
   margin: 10px 0 0;
-  color: #8995a8;
-  font-size: 11px;
+  color: #5f6c80;
+  font-size: 0.8125rem;
   line-height: 1.65;
 }
 
@@ -213,8 +218,12 @@
 }
 
 .document-list {
+  max-height: 340px;
+  margin: -4px;
+  padding: 4px;
   display: grid;
   gap: 8px;
+  overflow-y: auto;
 }
 
 .document-item-wrapper {
@@ -263,21 +272,21 @@
   min-width: 0;
   overflow-wrap: anywhere;
   color: #293850;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 650;
 }
 
 .document-date {
   flex-shrink: 0;
-  color: #8b96a8;
-  font-size: 10px;
+  color: #5f6c80;
+  font-size: 0.75rem;
 }
 
 .document-status {
   flex-shrink: 0;
   margin-inline-start: auto;
   color: #8a5a00;
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 650;
 }
 
@@ -295,7 +304,7 @@
   border: 1px solid #e5edf8;
   border-radius: 9px;
   background: #f7faff;
-  color: #8aa2c7;
+  color: #5f7ba6;
   cursor: pointer;
   transition: 0.2s ease;
 }
@@ -312,7 +321,7 @@
 }
 
 .delete-loading {
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
@@ -327,7 +336,7 @@
   border-radius: 7px;
   background: transparent;
   color: #4776c5;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 650;
   cursor: pointer;
   transition: 0.2s ease;
@@ -349,7 +358,7 @@
   align-items: center;
   gap: 8px;
   color: #526078;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 .upload-small-icon {
@@ -364,6 +373,7 @@
 }
 
 .upload-area {
+  position: relative;
   min-height: 105px;
   padding: 15px 12px;
   border: 1.5px dashed #b9c9e7;
@@ -388,31 +398,37 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   color: #263650;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 .upload-area > span {
-  color: #8995a8;
-  font-size: 10px;
+  color: #5f6c80;
+  font-size: 0.75rem;
+}
+
+.upload-area > .upload-button {
+  padding: 7px 14px;
+  border: 1px solid #b9c9e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #315ec6;
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .upload-area input {
-  width: 100%;
-  max-width: 230px;
-  color: #64748b;
-  font-size: 10px;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   cursor: pointer;
 }
 
-.upload-area input::file-selector-button {
-  padding: 5px 9px;
-  margin-inline-end: 7px;
-  border: 1px solid #dce7fc;
-  border-radius: 7px;
-  background: #fff;
-  color: #4776c5;
-  font-size: 10px;
-  cursor: pointer;
+.upload-area:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.upload-area input:disabled {
+  cursor: not-allowed;
 }
 
 .upload-hint {
@@ -430,7 +446,7 @@
   display: block;
   margin-bottom: 8px;
   color: #526078;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
@@ -444,13 +460,13 @@
   color: #25334a;
   background: #fbfcfe;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.875rem;
   line-height: 1.8;
   transition: 0.2s ease;
 }
 
 .question-panel textarea::placeholder {
-  color: #a0aabc;
+  color: #6b7789;
 }
 
 .question-panel textarea:focus {
@@ -476,7 +492,7 @@
   border-radius: 9px;
   background: linear-gradient(110deg, #3565d5, #2853b8);
   color: white;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 750;
   cursor: pointer;
   box-shadow: 0 4px 10px rgb(40 83 184 / 15%);
@@ -553,14 +569,14 @@
 
 .empty-state strong {
   color: #43516a;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 .empty-state p {
   max-width: 240px;
   margin: 0;
-  color: #919bad;
-  font-size: 11px;
+  color: #5f6c80;
+  font-size: 0.8125rem;
   line-height: 1.7;
 }
 
@@ -573,14 +589,14 @@
 .answer-content h3 {
   margin: 0 0 9px;
   color: #43516a;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 750;
 }
 
 .answer-text {
   margin: 0 0 19px;
   color: #35445c;
-  font-size: 12px;
+  font-size: 0.875rem;
   line-height: 1.9;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -605,18 +621,18 @@
   justify-content: space-between;
   gap: 8px;
   color: #526078;
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 
 .source-title span {
-  color: #8290a5;
-  font-size: 10px;
+  color: #5f6c80;
+  font-size: 0.75rem;
 }
 
 .source-item p {
   margin: 0;
-  color: #68768c;
-  font-size: 11px;
+  color: #4f5c70;
+  font-size: 0.8125rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -638,12 +654,12 @@
   color: #25334a;
   background: #fbfcfe;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 0.875rem;
   transition: 0.2s ease;
 }
 
 .search-input::placeholder {
-  color: #a0aabc;
+  color: #6b7789;
 }
 
 .search-input:focus {
@@ -672,7 +688,7 @@
   background: transparent;
   color: #43516a;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 0.9375rem;
   font-weight: 750;
   text-align: start;
   cursor: pointer;
@@ -698,13 +714,13 @@
   border-radius: 7px;
   background: #eef3ff;
   color: #3565d5;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 
 .history-arrow {
   color: #8295b5;
-  font-size: 11px;
+  font-size: 0.8125rem;
 }
 
 .history-toggle:focus-visible {
@@ -722,7 +738,7 @@
 .question-history h3 {
   margin: 0 0 9px;
   color: #43516a;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 750;
 }
 
@@ -763,15 +779,15 @@
 
 .history-item span {
   width: 100%;
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 650;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 
 .history-item time {
-  color: #8b96a8;
-  font-size: 10px;
+  color: #5f6c80;
+  font-size: 0.75rem;
 }
 
 .history-item:focus-visible {
@@ -781,7 +797,7 @@
 
 .status-message {
   margin: 12px 0 0;
-  font-size: 11px;
+  font-size: 0.8125rem;
   line-height: 1.7;
 }
 
@@ -813,8 +829,8 @@ footer {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  color: #98a2b3;
-  font-size: 10px;
+  color: #5f6c80;
+  font-size: 0.75rem;
 }
 
 button:focus-visible,
@@ -835,6 +851,7 @@ input:focus-visible,
   justify-content: center;
   padding: 20px;
   background: rgb(24 36 58 / 45%);
+  outline: none;
 }
 
 .duplicate-modal {
@@ -857,7 +874,7 @@ input:focus-visible,
 .duplicate-modal p {
   margin: 0;
   color: #64748b;
-  font-size: 13px;
+  font-size: 0.9375rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -875,7 +892,7 @@ input:focus-visible,
   border-radius: 9px;
   background: #fff;
   color: #315ec6;
-  font-size: 12px;
+  font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s ease;
@@ -970,13 +987,12 @@ input:focus-visible,
   }
 
   .status {
-    gap: 6px;
-    font-size: 10px;
+    display: none;
   }
 
   .language-button {
     padding: 7px 10px;
-    font-size: 11px;
+    font-size: 0.8125rem;
   }
 
   .main-content {
@@ -989,7 +1005,7 @@ input:focus-visible,
   }
 
   .subtitle {
-    font-size: 12px;
+    font-size: 0.875rem;
   }
 
   .document-item {
@@ -997,11 +1013,11 @@ input:focus-visible,
   }
 
   .document-name {
-    font-size: 11px;
+    font-size: 0.8125rem;
   }
 
   .document-date {
-    font-size: 9px;
+    font-size: 0.75rem;
   }
 
   footer {

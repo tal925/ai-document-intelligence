@@ -867,6 +867,66 @@ describe("App", () => {
     }
   });
 
+  it("closes the duplicate dialog with Escape without uploading", async () => {
+    vi.mocked(documentApi.listDocuments).mockResolvedValue({
+      success: true,
+      documents: [
+        {
+          id: "saved",
+          fileName: "report.txt",
+          status: "completed",
+          createdAt: "2026-10-20T10:00:00.000Z",
+          updatedAt: "2026-10-20T10:00:00.000Z",
+        },
+      ],
+    });
+
+    renderAppInEnglish();
+    await screen.findByText("report.txt");
+
+    fireEvent.change(screen.getByLabelText(/choose a document/i), {
+      target: { files: [new File(["new"], "report.txt")] },
+    });
+
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveFocus();
+
+    fireEvent.keyDown(cancel, { key: "Tab" });
+    expect(
+      screen.getByRole("button", { name: "Replace existing document" }),
+    ).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(documentApi.indexDocument).not.toHaveBeenCalled();
+  });
+
+  it("does not claim the library is empty when loading fails", async () => {
+    vi.mocked(documentApi.listDocuments).mockRejectedValue(
+      new TypeError("Failed to fetch"),
+    );
+
+    renderAppInEnglish();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /unable to connect to the server/i,
+    );
+    expect(screen.queryByText(/no saved documents yet/i)).toBeNull();
+  });
+
+  it("sets the language and direction of the page", async () => {
+    render(<App />);
+    await screen.findByText(/עדיין אין מסמכים שמורים/);
+
+    expect(document.documentElement).toHaveAttribute("lang", "he");
+    expect(document.documentElement).toHaveAttribute("dir", "rtl");
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
+
+    expect(document.documentElement).toHaveAttribute("lang", "en");
+    expect(document.documentElement).toHaveAttribute("dir", "ltr");
+  });
+
   it("replaces the usable document and not a failed copy", async () => {
     const dates = {
       createdAt: "2026-10-20T10:00:00.000Z",

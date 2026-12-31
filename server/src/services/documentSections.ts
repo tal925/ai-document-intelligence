@@ -75,9 +75,9 @@ export function findLocation(
 
   const page = overlaps[0]!.section.page;
   const lastPage = overlaps.at(-1)!.section.page;
-  const { heading } = overlaps.reduce((best, current) =>
-    current.length > best.length ? current : best,
-  ).section;
+  const headings = new Set(
+    overlaps.flatMap(({ section }) => section.heading ?? []),
+  );
   const sheet = findMainSheet(overlaps);
   const sheetOverlaps = overlaps.filter(
     ({ section }) => section.sheet === sheet,
@@ -88,7 +88,7 @@ export function findLocation(
   return {
     ...(page !== undefined && { page }),
     ...(lastPage !== undefined && lastPage !== page && { lastPage }),
-    ...(heading !== undefined && { heading }),
+    ...(headings.size > 0 && { heading: [...headings].join(", ") }),
     ...(sheet !== undefined && { sheet }),
     ...(row !== undefined && { row }),
     ...(lastRow !== undefined && lastRow !== row && { lastRow }),

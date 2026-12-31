@@ -39,14 +39,18 @@ export function AnswerPanel({
       ) : result ? (
         <div className="answer-content">
           <h3>{t("answer")}</h3>
-          <p className="answer-text">{result.answer}</p>
+          <p className="answer-text" dir="auto">
+            {result.answer}
+          </p>
 
           <h3>{t("sources")}</h3>
 
           {result.sources.length > 0 ? (
             <SourceList t={t} label={t("source")} sources={result.sources} />
           ) : (
-            <p className="hint">{t("noSources")}</p>
+            <p className="hint">
+              {t(result.isSummary ? "summarySource" : "noSources")}
+            </p>
           )}
         </div>
       ) : (

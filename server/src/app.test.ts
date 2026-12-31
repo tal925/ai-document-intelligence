@@ -1039,12 +1039,17 @@ describe("POST /api/documents/search", () => {
     expect(response.body.results).toHaveLength(1);
     expect(response.body.results[0].score).toBe(0.95);
 
-    expect(semanticSearch).toHaveBeenCalledWith("How many remote work days?", [
-      {
-        index: 0,
-        content: "Employees can work from home two days a week.",
-      },
-    ]);
+    expect(semanticSearch).toHaveBeenCalledWith(
+      "How many remote work days?",
+      [
+        {
+          index: 0,
+          content: "Employees can work from home two days a week.",
+        },
+      ],
+      3,
+      -1,
+    );
   });
 
   it("should return 500 when PDF extraction fails", async () => {
@@ -1116,7 +1121,26 @@ describe("POST /api/documents/search", () => {
     expect(semanticSearchPrepared).toHaveBeenCalledWith(
       "How many remote work days?",
       embeddedChunks,
+      3,
+      -1,
     );
+  });
+
+  it("should keep a low-scoring best match and drop distant results", async () => {
+    const best = { index: 1, content: "Equipment", score: 0.56 };
+    const close = { index: 0, content: "Laptops", score: 0.5 };
+    const distant = { index: 2, content: "Vacation", score: 0.4 };
+
+    vi.mocked(getDocument).mockReturnValue([]);
+    vi.mocked(semanticSearchPrepared).mockResolvedValue([best, close, distant]);
+
+    const response = await request(app).post("/api/documents/search").send({
+      query: "ציוד",
+      documentId: "existing-document-id",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.results).toEqual([best, close]);
   });
 });
 
@@ -1610,7 +1634,7 @@ describe("POST /api/documents/ask", () => {
 
   it("should return 400 when the documentId is missing", async () => {
     const response = await request(app).post("/api/documents/ask").send({
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(400);
@@ -1623,7 +1647,7 @@ describe("POST /api/documents/ask", () => {
   it("should return 404 when the document does not exist", async () => {
     const response = await request(app).post("/api/documents/ask").send({
       documentId: "non-existing-document-id",
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(404);
@@ -1686,6 +1710,37 @@ describe("POST /api/documents/ask", () => {
       "Employees can work remotely two days a week.",
       searchResults,
     );
+  });
+
+  it("should summarize the whole document when asked for a summary", async () => {
+    vi.mocked(getDocument).mockReturnValue([]);
+    vi.mocked(getDocumentDetails).mockReturnValue(documentDetails);
+    vi.mocked(summarizeDocument).mockResolvedValue("סיכום קצר");
+
+    const response = await request(app).post("/api/documents/ask").send({
+      documentId: "document-123",
+      question: "תסכם לי את המסמך",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      success: true,
+      documentId: "document-123",
+      question: "תסכם לי את המסמך",
+      answer: "סיכום קצר",
+      sources: [],
+      isSummary: true,
+    });
+    expect(summarizeDocument).toHaveBeenCalledWith("Full document text");
+    expect(addQuestionToHistory).toHaveBeenCalledWith(
+      "document-123",
+      "תסכם לי את המסמך",
+      "סיכום קצר",
+      [],
+      true,
+    );
+    expect(semanticSearchPrepared).not.toHaveBeenCalled();
+    expect(answerQuestion).not.toHaveBeenCalled();
   });
 
   it("should preserve a Hebrew question when answering an indexed document", async () => {
@@ -1859,7 +1914,7 @@ describe("POST /api/documents/ask", () => {
 
     const response = await request(app).post("/api/documents/ask").send({
       documentId: "test-document-id",
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(500);
@@ -1896,7 +1951,7 @@ describe("POST /api/documents/ask", () => {
 
     const response = await request(app).post("/api/documents/ask").send({
       documentId: "test-document-id",
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(503);
@@ -1931,7 +1986,7 @@ describe("POST /api/documents/ask", () => {
 
     const response = await request(app).post("/api/documents/ask").send({
       documentId: "test-document-id",
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(503);
@@ -1980,7 +2035,7 @@ describe("POST /api/documents/ask", () => {
 
     const response = await request(app).post("/api/documents/ask").send({
       documentId: "test-document-id",
-      question: "What does the document say?",
+      question: "What is the office policy?",
     });
 
     expect(response.status).toBe(503);
@@ -2026,17 +2081,17 @@ describe("AI request rate limit", () => {
     expect(response.status).toBe(200);
   });
 
-  it("should allow 30 requests per minute by default", async () => {
+  it("should allow 15 requests per minute by default", async () => {
     const defaultApp = createApp();
     const statuses: number[] = [];
 
-    for (let i = 0; i < 31; i++) {
+    for (let i = 0; i < 16; i++) {
       const response = await request(defaultApp).post("/api/documents/ask");
       statuses.push(response.status);
     }
 
-    expect(statuses.slice(0, 30).every((status) => status === 400)).toBe(true);
-    expect(statuses[30]).toBe(429);
+    expect(statuses.slice(0, 15).every((status) => status === 400)).toBe(true);
+    expect(statuses[15]).toBe(429);
   });
 });
 

@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { formatDate, type Language, type Translate } from "../i18n.js";
 import type { DocumentSummary } from "../services/documentApi.js";
 
@@ -20,8 +21,31 @@ export function DuplicateDialog({
   onSaveAsNew,
   onCancel,
 }: DuplicateDialogProps) {
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      onCancel();
+      return;
+    }
+
+    if (event.key !== "Tab") return;
+
+    const buttons = event.currentTarget.querySelectorAll("button");
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    const edge = event.shiftKey ? first : last;
+
+    if (event.target === edge || event.target === event.currentTarget) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+
   return (
-    <div className="duplicate-modal-overlay">
+    <div
+      className="duplicate-modal-overlay"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+    >
       <div
         className="duplicate-modal"
         role="dialog"
@@ -46,7 +70,7 @@ export function DuplicateDialog({
             {t("saveAsNew")}
           </button>
 
-          <button type="button" onClick={onCancel}>
+          <button type="button" autoFocus onClick={onCancel}>
             {t("cancelUpload")}
           </button>
         </div>

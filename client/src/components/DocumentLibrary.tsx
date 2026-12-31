@@ -64,7 +64,9 @@ export function DocumentLibrary({
                   aria-pressed={selectedDocumentId === document.id}
                   onClick={() => onSelect(document)}
                 >
-                  <span className="document-name">{document.fileName}</span>
+                  <span className="document-name" dir="auto">
+                    {document.fileName}
+                  </span>
 
                   {document.status !== "completed" && (
                     <span className={`document-status ${document.status}`}>
@@ -130,7 +132,7 @@ export function DocumentLibrary({
           )}
         </>
       ) : (
-        <p className="hint">{t("noDocuments")}</p>
+        !error && <p className="hint">{t("noDocuments")}</p>
       )}
 
       {successMessage && (

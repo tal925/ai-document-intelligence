@@ -27,6 +27,7 @@ export interface AskDocumentResponse {
   question: string;
   answer: string;
   sources: DocumentSource[];
+  isSummary?: boolean;
 }
 
 export interface QuestionHistoryItem {
@@ -34,6 +35,7 @@ export interface QuestionHistoryItem {
   question: string;
   answer: string;
   sources: DocumentSource[];
+  isSummary?: boolean;
   createdAt: string;
 }
 

@@ -129,6 +129,11 @@ function App() {
   }
 
   useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "he" ? "rtl" : "ltr";
+  }, [language]);
+
+  useEffect(() => {
     let active = true;
 
     async function loadDocuments() {
@@ -375,6 +380,7 @@ function App() {
       question: item.question,
       answer: item.answer,
       sources: item.sources,
+      isSummary: item.isSummary,
     });
   }
 

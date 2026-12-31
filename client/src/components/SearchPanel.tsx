@@ -63,6 +63,7 @@ export function SearchPanel({ t, language, documentId }: SearchPanelProps) {
           id="search-query"
           className="search-input"
           type="text"
+          dir={query ? "auto" : undefined}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("searchPlaceholder")}

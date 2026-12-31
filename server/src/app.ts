@@ -33,6 +33,7 @@ import {
 import { isNoAnswer, NO_ANSWER_TEXT } from "./services/noAnswer.js";
 import { isConnectionError } from "./services/retryService.js";
 import type { EmbeddedChunk } from "./services/semanticSearchService.js";
+import { isSummaryRequest } from "./services/summaryRequest.js";
 
 const MAX_QUESTION_LENGTH = 2_000;
 const MAX_SEARCH_QUERY_LENGTH = 2_000;
@@ -101,13 +102,13 @@ const defaultAiServices: AiServices = {
   prepareChunks: async (chunks) =>
     (await import("./services/semanticSearchService.js")).prepareChunks(chunks),
 
-  semanticSearch: async (query, chunks, topK) => {
-    const service = await import("./services/semanticSearchService.js");
-
-    return topK === undefined
-      ? service.semanticSearch(query, chunks)
-      : service.semanticSearch(query, chunks, topK);
-  },
+  semanticSearch: async (query, chunks, topK, minSimilarityScore) =>
+    (await import("./services/semanticSearchService.js")).semanticSearch(
+      query,
+      chunks,
+      topK,
+      minSimilarityScore,
+    ),
 
   semanticSearchPrepared: async (query, chunks, topK, minSimilarityScore) => {
     const service = await import("./services/semanticSearchService.js");
@@ -176,7 +177,7 @@ export function handleUnhandledError(
 
 export function createApp(
   aiServices: AiServices = defaultAiServices,
-  aiRequestsPerMinute = 30,
+  aiRequestsPerMinute = 15,
 ) {
   const app = express();
 
@@ -254,6 +255,13 @@ export function createApp(
     }
 
     return extractTextFromFile(file.buffer, fileType.type);
+  }
+
+  function getFullText(documentId: string): string {
+    return (
+      getDocumentDetails(documentId)?.text ??
+      joinChunks(getDocument(documentId) ?? [])
+    );
   }
 
   function getDocumentInputError(error: unknown) {
@@ -474,8 +482,7 @@ export function createApp(
         return sendDocumentNotReady(res);
       }
 
-      const content =
-        details.text ?? joinChunks(getDocument(documentId) ?? []);
+      const content = getFullText(documentId);
 
       if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
         return sendTextTooLong(res);
@@ -561,9 +568,13 @@ export function createApp(
           return sendDocumentNotReady(res);
         }
 
-        const results = await aiServices.semanticSearchPrepared(
-          query,
-          embeddedChunks,
+        const results = keepClosestResults(
+          await aiServices.semanticSearchPrepared(
+            query,
+            embeddedChunks,
+            QUESTION_TOP_K,
+            QUESTION_MIN_SCORE,
+          ),
         );
 
         return res.status(200).json({
@@ -588,7 +599,14 @@ export function createApp(
       }
 
       const chunks = chunkDocument(document);
-      const results = await aiServices.semanticSearch(query, chunks);
+      const results = keepClosestResults(
+        await aiServices.semanticSearch(
+          query,
+          chunks,
+          QUESTION_TOP_K,
+          QUESTION_MIN_SCORE,
+        ),
+      );
 
       return res.status(200).json({
         success: true,
@@ -642,6 +660,27 @@ export function createApp(
 
       if (getDocumentStatus(documentId) !== "completed") {
         return sendDocumentNotReady(res);
+      }
+
+      if (isSummaryRequest(question)) {
+        const content = getFullText(documentId);
+
+        if (content.length > MAX_DOCUMENT_TEXT_LENGTH) {
+          return sendTextTooLong(res);
+        }
+
+        const answer = await aiServices.summarizeDocument(content);
+
+        addQuestionToHistory(documentId, question.trim(), answer, [], true);
+
+        return res.status(200).json({
+          success: true,
+          documentId,
+          question,
+          answer,
+          sources: [],
+          isSummary: true,
+        });
       }
 
       console.log("[ask] Starting semantic search");
