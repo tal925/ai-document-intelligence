@@ -126,7 +126,7 @@ describe("documentStore", () => {
     expect(getDocument(existingId)).toEqual(chunks);
   });
 
-  it("should preserve document ID and metadata when replacing chunks", () => {
+  it("should preserve document ID and metadata when replacing chunks", async () => {
     const documentId = saveDocument(chunks, "reminders.pdf");
     const originalDocument = listDocuments().find(
       (document) => document.id === documentId,
@@ -140,6 +140,7 @@ describe("documentStore", () => {
       },
     ];
 
+    await new Promise((resolve) => setTimeout(resolve, 5));
     replaceDocument(documentId, updatedChunks, "reminders.pdf");
 
     const documents = listDocuments();
