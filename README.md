@@ -1,5 +1,7 @@
 # DocuMind
 
+[![Tests](https://github.com/tal925/ai-document-intelligence/actions/workflows/tests.yml/badge.svg)](https://github.com/tal925/ai-document-intelligence/actions/workflows/tests.yml)
+
 **Ask your documents questions, and see exactly where each answer comes from.**
 
 DocuMind is a full-stack web app for working with documents. Upload a file, get a short summary, search it by meaning, and ask questions in Hebrew or English. Answers are based only on the document and are shown with the passages they came from.
