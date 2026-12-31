@@ -247,7 +247,7 @@ Known limitations:
 
 ## Roadmap
 
-- **Version 1.1 (current):** complete the documentation and the final review against the specification.
+- **Version 1.1 (complete):** the features, tests, and documentation described on this page.
 - **Version 2.0 (planned):** user accounts, private document libraries, and a database.
 - **Ideas for later:** text recognition for scanned documents, follow-up questions, and combined keyword and meaning-based search.
 
