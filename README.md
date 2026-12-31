@@ -127,7 +127,7 @@ A general request, such as "Summarize this document", skips the search and uses 
 client/        React app
 server/src/    Express API, document services, and evaluation scripts
 e2e/           Browser tests
-docs/          System specification (Hebrew) and screenshot
+docs/          System specification (Hebrew), first prompt experiments, and screenshot
 data/          Saved documents, created when the server runs
 ```
 

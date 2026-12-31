@@ -6,9 +6,6 @@ dist/
 data/
 tmp/
 
-# Document backup
-docs/AI_Document_Intelligence_Specification_HE.backup.docx
-
 # Personal planning files
 docs/COMPLETION_PLAN.md
 docs/CHECKLIST.md
