@@ -8,10 +8,12 @@ DocuMind is a full-stack web app for working with documents. Upload a file, get 
 
 Built with TypeScript, React, Express, and Google Gemini.
 
+![DocuMind showing an answer, its source, and a summary of a sample service agreement](docs/screenshot.png)
+
 ## What You Can Do
 
 - **Upload** PDF, Word, Excel, CSV, Markdown, and text files.
-- **Summarize** a document in two clear points.
+- **Summarize** a document in two clear points, with a button or by asking "What is this document about?".
 - **Search by meaning**, not only by exact words.
 - **Ask questions** in Hebrew or English. Answers and summaries are written in Hebrew.
 - **Check the source** of each answer: the page, the heading, or the sheet and row.
@@ -109,6 +111,8 @@ flowchart LR
 3. A question is compared with every chunk. The best match is always used, with up to two more chunks that score within 0.1 of it.
 4. Gemini receives only those chunks and writes an answer based on them.
 
+A general request, such as "Summarize this document", skips the search and uses the whole document instead.
+
 ## Technology
 
 | Area               | Tools                                                              |
@@ -123,7 +127,7 @@ flowchart LR
 client/        React app
 server/src/    Express API, document services, and evaluation scripts
 e2e/           Browser tests
-docs/          System specification (Hebrew)
+docs/          System specification (Hebrew) and screenshot
 data/          Saved documents, created when the server runs
 ```
 
@@ -133,9 +137,9 @@ data/          Saved documents, created when the server runs
 
 | Tests   | Passed | Command                    |
 | ------- | -----: | -------------------------- |
-| Server  |    337 | `npm test`                 |
-| Client  |     76 | `npm --prefix client test` |
-| Browser |      5 | `npm run test:e2e`         |
+| Server  |    374 | `npm test`                 |
+| Client  |     79 | `npm --prefix client test` |
+| Browser |      6 | `npm run test:e2e`         |
 
 All of these use simulated AI services, so they need no API key. Before the first browser test, run `npx playwright install chromium`.
 
@@ -165,7 +169,7 @@ This asks Gemini 14 questions about four sample documents. They include question
 npm run evaluate:retrieval
 ```
 
-This measures search results on 23 questions at different similarity thresholds. No fixed threshold separated questions with an answer from questions without one, so question answering uses the distance from the best match instead. On the 20 questions that have an answer, unrelated chunks dropped from 34 to 3, and no relevant chunk was lost.
+This measures search results on 23 questions at different similarity thresholds. No fixed threshold separated questions with an answer from questions without one, so questions and searches use the distance from the best match instead. As a result, a search always shows the closest passage, even when the document does not cover the topic. On the 20 questions that have an answer, unrelated chunks dropped from 34 to 3, and no relevant chunk was lost.
 
 ### Speed
 
@@ -233,17 +237,20 @@ To save the data somewhere else, set `DOCUMENT_STORE_PATH` in `.env` to a full f
 | File size                     |              5 MB |
 | Text per document             | 100,000 characters |
 | Question or search length     |  2,000 characters |
-| AI requests                   |     30 per minute |
+| AI requests                   |     15 per minute |
 | Saved questions per document  |                50 |
+
+The request limit matches the free tier of Gemini at the time of writing. Google can change its quotas, and may also apply a daily limit.
 
 Known limitations:
 
+- Answers are written by an AI model and sometimes contain small Hebrew wording mistakes. Check important details against the source.
 - Scanned PDFs without a text layer are not supported.
 - In CSV and Excel files, the first row with content is treated as the header, even if it is a title above the table.
 - Excel error values such as `#N/A` are skipped, and cells that contain only a time also show a date from 1899.
-- CSV files must use UTF-8 or Windows-1255 (Hebrew) encoding.
+- Text and Markdown files must use UTF-8 encoding. CSV files can use UTF-8 or Windows-1255 (Hebrew).
 - In a long document, a general question such as "Whose resume is this?" may miss a detail that appears only at the beginning.
-- Documents saved by an earlier version show no source location until they are uploaded again.
+- Documents saved by an earlier version may show a missing or partial source location until they are uploaded again.
 
 ## Roadmap
 
